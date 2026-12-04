@@ -136,3 +136,24 @@ final class MacStore: ObservableObject {
     func deviceKey(for mac: SavedMac) -> Data? { Keychain.get(keyAccount(mac.id)) }
     func setDeviceKey(_ key: Data, for id: String) { Keychain.set(key, for: keyAccount(id)) }
 }
+
+/// The last screen seen from each Mac, shown on its card so you recognise it at a glance.
+enum MacSnapshot {
+    private static var folder: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("snapshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func url(_ id: String) -> URL {
+        folder.appendingPathComponent(id.filter { $0.isLetter || $0.isNumber || $0 == "-" } + ".jpg")
+    }
+
+    static func save(_ jpeg: Data, for id: String) {
+        try? jpeg.write(to: url(id), options: .atomic)
+    }
+
+    static func image(for id: String) -> UIImage? { UIImage(contentsOfFile: url(id).path) }
+
+    static func remove(for id: String) { try? FileManager.default.removeItem(at: url(id)) }
+}

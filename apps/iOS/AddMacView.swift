@@ -10,7 +10,6 @@ struct AddMacView: View {
     @State private var deskID = ""
     @State private var code = ""
     @State private var address = ""
-    @State private var addressCode = ""
     @State private var resolving = false
     @State private var error: String?
 
@@ -19,76 +18,96 @@ struct AddMacView: View {
         return (SavedMac(id: id, name: p.name, deskID: p.deskID, addresses: p.addresses, port: p.port), p.code)
     }
 
+    private enum Field { case deskID, code, address }
+    @FocusState private var focus: Field?
+    @State private var useAddress = false
+
+    private var codeOK: Bool { code.filter(\.isNumber).count == PairCode.length }
+    private var canPair: Bool {
+        guard codeOK, !resolving else { return false }
+        return useAddress ? HostAddress.parse(address) != nil : DeskID.isValid(deskID)
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Button { showScanner = true } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "qrcode.viewfinder").font(.system(size: 24)).foregroundStyle(DeskTheme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Scan the code on your Mac").font(.headline)
-                                Text("Fastest — fills everything in").font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(spacing: 14) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 44, weight: .regular)).foregroundStyle(DeskTheme.accent)
+                            .accessibilityHidden(true)
+                        Text("Scan the code in Desk on your Mac. It fills everything in.")
+                            .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+                        Button { showScanner = true } label: {
+                            Label("Open the camera", systemImage: "camera.fill")
+                                .font(.headline).foregroundStyle(.black)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .background(Color.white, in: Capsule())
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .deskCard(padding: 20)
+
+                    HStack {
+                        Rectangle().fill(DeskTheme.hairline).frame(height: 1)
+                        Text("or type the numbers").font(.footnote).foregroundStyle(DeskTheme.textTertiary).fixedSize()
+                        Rectangle().fill(DeskTheme.hairline).frame(height: 1)
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        if useAddress {
+                            LabeledField(label: "Mac's address", hint: "192.168.1.20 or a Tailscale address") {
+                                TextField("192.168.1.20", text: $address)
+                                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .focused($focus, equals: .address)
+                            }
+                        } else {
+                            LabeledField(label: "Desk ID", hint: deskIDHint, hintIsError: deskIDLooksWrong) {
+                                TextField("123 456 789", text: $deskID)
+                                    .keyboardType(.numberPad)
+                                    .focused($focus, equals: .deskID)
+                                    .onChange(of: deskID) { _, v in
+                                        let f = DeskID.format(String(v.filter(\.isNumber).prefix(9)))
+                                        if f != v { deskID = f }
+                                        if DeskID.normalize(f).count == 9 { focus = .code }
+                                    }
                             }
                         }
-                        .frame(minHeight: 56)
-                    }
-                    .foregroundStyle(DeskTheme.textPrimary)
-                }
-
-                Section {
-                    TextField("Desk ID (123 456 789)", text: $deskID)
-                        .keyboardType(.numberPad)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(minHeight: 44)
-                    TextField("Pairing code", text: $code)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(minHeight: 44)
-                    Button {
-                        Task { await pairByDeskID() }
-                    } label: {
-                        HStack {
-                            Text("Pair by Desk ID").fontWeight(.semibold)
-                            if resolving { Spacer(); ProgressView() }
+                        LabeledField(label: "Pairing code", hint: "The 6 digits next to it on your Mac.") {
+                            TextField("000 000", text: $code)
+                                .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                                .focused($focus, equals: .code)
+                                .onChange(of: code) { _, v in
+                                    let f = PairCode.format(String(v.filter(\.isNumber).prefix(PairCode.length)))
+                                    if f != v { code = f }
+                                }
                         }
-                        .frame(minHeight: 44)
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.circle.fill")
+                                .font(.callout).foregroundStyle(DeskTheme.danger)
+                        }
+                        Button {
+                            if useAddress { pairByAddress() } else { Task { await pairByDeskID() } }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if resolving { ProgressView().tint(.white) }
+                                Text(resolving ? "Finding your Mac…" : "Connect")
+                            }
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(canPair ? DeskTheme.accent : DeskTheme.panelRaised, in: Capsule())
+                        }
+                        .disabled(!canPair)
+                        Button(useAddress ? "Use the Desk ID instead" : "Connect by address instead") {
+                            withAnimation { useAddress.toggle(); error = nil }
+                        }
+                        .font(.callout).frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .disabled(!DeskID.isValid(deskID) || code.filter(\.isNumber).count != PairCode.length || resolving)
-                } header: {
-                    Text("Desk ID")
-                } footer: {
-                    if !deskID.isEmpty && DeskID.normalize(deskID).count == 9 && !DeskID.isValid(deskID) {
-                        Text("That Desk ID doesn't look right. Check the number on your Mac.").foregroundStyle(DeskTheme.danger)
-                    } else {
-                        Text("Both numbers are shown in Desk on your Mac.")
-                    }
                 }
-
-                Section {
-                    TextField("192.168.1.20 or 100.x.y.z:52400", text: $address)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 44)
-                    TextField("Pairing code", text: $addressCode)
-                        .keyboardType(.numberPad)
-                        .frame(minHeight: 44)
-                    Button("Pair by address") { pairByAddress() }
-                        .fontWeight(.semibold)
-                        .frame(minHeight: 44)
-                        .disabled(HostAddress.parse(address) == nil || addressCode.filter(\.isNumber).count != PairCode.length)
-                } header: {
-                    Text("Address")
-                } footer: {
-                    Text("Use the Mac's Wi-Fi address, or its Tailscale address to connect from anywhere.")
-                }
-
-                if let error {
-                    Section { Text(error).foregroundStyle(DeskTheme.danger) }
-                }
+                .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(DeskTheme.background.ignoresSafeArea())
             .navigationTitle("Add a Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -104,7 +123,7 @@ struct AddMacView: View {
                         onPair(mac, code, endpoint)
                     }
                     .ignoresSafeArea()
-                    Text("Point at the QR code in Desk on your Mac")
+                    Text("Point at the square code in Desk on your Mac")
                         .font(.system(.subheadline, weight: .semibold))
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -113,6 +132,14 @@ struct AddMacView: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var deskIDLooksWrong: Bool {
+        DeskID.normalize(deskID).count == 9 && !DeskID.isValid(deskID)
+    }
+
+    private var deskIDHint: String {
+        deskIDLooksWrong ? "That doesn't look right. Check the number on your Mac." : "9 digits, shown in Desk on your Mac."
     }
 
     private func pairByDeskID() async {
@@ -139,6 +166,30 @@ struct AddMacView: View {
     private func pairByAddress() {
         guard let hp = HostAddress.parse(address) else { return }
         let mac = SavedMac(id: UUID().uuidString, name: "Mac", deskID: "", addresses: [hp.host], port: hp.port)
-        onPair(mac, addressCode.filter(\.isNumber), nil)
+        onPair(mac, code.filter(\.isNumber), nil)
+    }
+}
+
+/// A big, labelled text field: the label above, a hint below. Easier to read than placeholder-only fields.
+struct LabeledField<Content: View>: View {
+    let label: String
+    var hint: String? = nil
+    var hintIsError = false
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(DeskTheme.textSecondary)
+            content()
+                .font(.system(.title3, design: .monospaced, weight: .semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 54)
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DeskTheme.hairline))
+            if let hint {
+                Text(hint).font(.footnote).foregroundStyle(hintIsError ? DeskTheme.danger : DeskTheme.textTertiary)
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 }

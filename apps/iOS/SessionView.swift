@@ -166,21 +166,33 @@ struct SessionView: View {
 
 struct TrackpadWell: View {
     let session: SessionController
+    /// Sessions started so far; the how-to text only shows for the first few.
+    @AppStorage("hint.trackpadSessions") private var sessionsSeen = 0
+    @State private var counted = false
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous)
                 .fill(DeskTheme.trackpad)
                 .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous).stroke(DeskTheme.hairline))
-            VStack(spacing: 6) {
-                Image(systemName: "hand.point.up.left").font(.system(size: 18))
-                Text("Tap to click · two fingers to scroll or right-click · hold to drag")
-                    .font(.system(.caption2))
-                    .multilineTextAlignment(.center)
+            if sessionsSeen <= 3 {
+                VStack(spacing: 8) {
+                    Image(systemName: "hand.point.up.left").font(.system(size: 22))
+                    Text("Slide to move · tap to click\ntwo fingers to scroll or right-click · hold to drag")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                }
+                .foregroundStyle(DeskTheme.textTertiary)
+                .padding(30)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .foregroundStyle(DeskTheme.textTertiary.opacity(0.6))
-            .padding(30)
-            .allowsHitTesting(false)
             TrackpadView(session: session)
+        }
+        .onAppear {
+            guard !counted else { return }
+            counted = true
+            sessionsSeen += 1
         }
     }
 }

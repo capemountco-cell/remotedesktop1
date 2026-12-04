@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var showPlan = false
     @State private var showPaywall = false
     @State private var pending: PendingConnect?
+    @State private var snapshotVersion = 0
 
     /// A connection waiting for the user to start a trial or buy a pass.
     struct PendingConnect {
@@ -35,11 +36,11 @@ struct HomeView: View {
                         OnboardingCards(onAdd: { showWelcome = true })
                     } else {
                         ForEach(store.macs) { mac in
-                            MacCard(mac: mac, nearby: discovery.nearby(for: mac) != nil,
+                            MacCard(mac: mac, nearby: discovery.nearby(for: mac) != nil, snapshotVersion: snapshotVersion,
                                     onConnect: { open(mac) },
                                     onWake: { toast = SessionController.wake(mac) },
                                     onRename: { renaming = mac; renameText = mac.name },
-                                    onForget: { store.remove(mac) })
+                                    onForget: { MacSnapshot.remove(for: mac.id); store.remove(mac) })
                         }
                     }
                     let unpaired = discovery.nearby.filter { n in !store.macs.contains { $0.deskID == n.deskID && !n.deskID.isEmpty } }
@@ -72,6 +73,7 @@ struct HomeView: View {
             .navigationTitle("Your Macs")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    if showsPlanButton {
                     Button { showPlan = true } label: {
                         PlanRing(fraction: BillingMath.remainingFraction(kind: billing.entitlement.kind, endsAt: billing.entitlement.endsDate),
                                  label: ringLabel, size: 34,
@@ -80,6 +82,7 @@ struct HomeView: View {
                     }
                     .accessibilityLabel("Your plan")
                     .accessibilityValue(planAccessibilityValue)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showAdd = true } label: {
@@ -144,7 +147,7 @@ struct HomeView: View {
             Button("Cancel", role: .cancel) { renaming = nil }
         }
         .fullScreenCover(item: $session) { s in
-            SessionView(session: s) { session = nil }
+            SessionView(session: s) { session = nil; snapshotVersion += 1 }
         }
         .onOpenURL { url in
             if url.scheme == "desk" && url.host == "checkout" {
@@ -157,6 +160,11 @@ struct HomeView: View {
             let (mac, code) = AddMacView.mac(from: p)
             startPairing(mac: mac, code: code, endpoint: nil)
         }
+    }
+
+    /// While Desk is free there's no plan to show, so the ring would only be a puzzle.
+    private var showsPlanButton: Bool {
+        billing.billingEnabled && (billing.entitlement.kind != "free" || !billing.canConnect)
     }
 
     private var ringLabel: String {
@@ -207,13 +215,31 @@ struct HomeView: View {
 struct MacCard: View {
     let mac: SavedMac
     let nearby: Bool
+    var snapshotVersion = 0
     let onConnect: () -> Void
     let onWake: () -> Void
     let onRename: () -> Void
     let onForget: () -> Void
 
+    @State private var snapshot: UIImage?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let snapshot {
+                Button(action: onConnect) {
+                    Image(uiImage: snapshot).resizable().scaledToFill()
+                        .frame(maxWidth: .infinity).frame(height: 170)
+                        .clipped()
+                        .overlay(alignment: .bottomLeading) {
+                            Text("Last time").font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(.ultraThinMaterial, in: Capsule()).padding(8)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Connect to \(mac.name)")
+            }
             HStack(spacing: 14) {
                 Image(systemName: mac.symbol).font(.system(size: 26)).foregroundStyle(.white)
                     .frame(width: 54, height: 54)
@@ -245,6 +271,8 @@ struct MacCard: View {
             }
         }
         .deskCard()
+        .onAppear { snapshot = MacSnapshot.image(for: mac.id) }
+        .onChange(of: snapshotVersion) { _, _ in snapshot = MacSnapshot.image(for: mac.id) }
     }
 
     private var statusText: String {

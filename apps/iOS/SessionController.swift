@@ -107,6 +107,7 @@ final class SessionController: ObservableObject {
     }
 
     func disconnect() {
+        if let jpeg = lastJPEG { MacSnapshot.save(jpeg, for: mac.id) }
         userClosed = true
         link?.close()
         stopTimers()
