@@ -6,12 +6,12 @@ struct SessionView: View {
     @ObservedObject var session: SessionController
     let onClose: () -> Void
 
-    enum Panel { case trackpad, keyboard }
+    enum Panel { case trackpad, keyboard, voice }
     @State private var panel: Panel = .trackpad
     @State private var showSettings = false
     @State private var showGeek = false
     @State private var showDisplays = false
-    @StateObject private var dictation = Dictation()
+    @StateObject private var voice = VoiceTyper()
     @AppStorage(Prefs.fillScreen) private var fillScreen = false
     @AppStorage(Prefs.hardwareKeyboard) private var hardwareKeyboard = true
 
@@ -40,7 +40,7 @@ struct SessionView: View {
                     .accessibilityHidden(true)
                     .onAppear { session.orientationChanged(landscape: landscape, initial: true) }
                     .onChange(of: landscape) { _, l in session.orientationChanged(landscape: l) }
-                if let notice = session.notice ?? dictation.error ?? (dictation.isListening ? listeningText : nil) {
+                if let notice = session.notice {
                     VStack {
                         Text(notice)
                             .font(.system(.footnote, weight: .medium))
@@ -86,10 +86,6 @@ struct SessionView: View {
         }
     }
 
-    private var listeningText: String {
-        dictation.transcript.isEmpty ? "Listening… tap the mic again to type it on your Mac" : dictation.transcript
-    }
-
     private func close() {
         session.disconnect()
         onClose()
@@ -104,7 +100,8 @@ struct SessionView: View {
         let chrome: CGFloat = 52 + 58 + 52          // top bar, dock, shortcut keys
         // The screen is always touchable, so it gets all the room it can use; the trackpad fills whatever is left
         // (a wide Mac display on a tall phone), and the Mac keyboard takes the bottom when it's open.
-        let keyboard: CGFloat = panel == .keyboard ? max(250, geo.size.height * 0.36) : 0
+        let keyboard: CGFloat = panel == .keyboard ? max(250, geo.size.height * 0.36)
+            : panel == .voice ? max(300, geo.size.height * 0.40) : 0
         let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - keyboard - 12))
         // The most room the screen can get: the iPhone-sized display is made this exact shape.
         let touchArea = CGSize(width: geo.size.width - 12, height: geo.size.height - chrome - 12)
@@ -116,10 +113,12 @@ struct SessionView: View {
                 .padding(.horizontal, 6)
                 .padding(.top, 2)
             AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
-            ShortcutKeys(session: session, panel: $panel, dictation: dictation, onGeek: { showGeek = true })
+            ShortcutKeys(session: session, panel: $panel, onGeek: { showGeek = true })
             Group {
                 if panel == .keyboard {
                     MacKeyboardView(session: session).padding(.horizontal, 6)
+                } else if panel == .voice {
+                    VoicePanel(session: session, voice: voice, onKeyboard: { panel = .keyboard })
                 } else {
                     GeometryReader { g in
                         if g.size.height >= 110 { TrackpadWell(session: session) }
@@ -155,6 +154,12 @@ struct SessionView: View {
                         .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 40)
                 }
+                if panel == .voice {
+                    VoicePanel(session: session, voice: voice, compact: true, onKeyboard: { panel = .keyboard })
+                        .frame(width: min(520, geo.size.width - 80), height: min(230, geo.size.height * 0.6))
+                        .padding(10)
+                        .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
                 HStack(spacing: 6) {
                     Button(action: close) {
                         Text("Done").font(.subheadline.weight(.semibold)).padding(.horizontal, 14)
@@ -165,6 +170,9 @@ struct SessionView: View {
                     AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
                     ToolbarIcon(symbol: "hand.point.up.left", label: "Trackpad", active: showLandscapeTrackpad) {
                         showLandscapeTrackpad.toggle()
+                    }
+                    ToolbarIcon(symbol: "mic", label: "Voice", active: panel == .voice) {
+                        panel = panel == .voice ? .trackpad : .voice
                     }
                     ToolbarIcon(symbol: panel == .keyboard ? "keyboard.chevron.compact.down" : "keyboard", label: "Keyboard",
                                 active: panel == .keyboard) {
@@ -343,11 +351,10 @@ struct AppDock: View {
     }
 }
 
-/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, dictation, keyboard, Geek Squad.
+/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, voice typing, keyboard, Sam.
 struct ShortcutKeys: View {
     @ObservedObject var session: SessionController
     @Binding var panel: SessionView.Panel
-    @ObservedObject var dictation: Dictation
     let onGeek: () -> Void
 
     var body: some View {
@@ -361,9 +368,9 @@ struct ShortcutKeys: View {
                 KeyCap(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
                 KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
                 KeyCap(symbol: "doc.on.clipboard", label: "Send clipboard to Mac") { session.sendClipboard() }
-                KeyCap(symbol: dictation.isListening ? "waveform" : "mic", label: dictation.isListening ? "Stop dictation" : "Dictate",
-                       active: dictation.isListening) {
-                    dictation.toggle { text in session.send(.typeText(text)) }
+                KeyCap(symbol: panel == .voice ? "mic.fill" : "mic", label: panel == .voice ? "Close voice typing" : "Voice typing",
+                       active: panel == .voice) {
+                    panel = panel == .voice ? .trackpad : .voice
                 }
                 KeyCap(symbol: panel == .keyboard ? "keyboard.chevron.compact.down" : "keyboard", label: "Keyboard",
                        active: panel == .keyboard) {

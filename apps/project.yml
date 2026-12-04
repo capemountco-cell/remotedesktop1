@@ -59,8 +59,8 @@ targets:
         NSBonjourServices:
           - _desk._tcp
         NSCameraUsageDescription: Desk scans the pairing code shown on your Mac.
-        NSMicrophoneUsageDescription: Desk listens when you dictate text to your Mac or talk to Geek Squad.
-        NSSpeechRecognitionUsageDescription: Desk turns your speech into text for your Mac and Geek Squad.
+        NSMicrophoneUsageDescription: Desk listens when you type on your Mac by voice or talk to Sam.
+        NSSpeechRecognitionUsageDescription: Desk turns your speech into text it types on your Mac.
         CFBundleURLTypes:
           - CFBundleURLName: app.desk.pair
             CFBundleURLSchemes: [desk]
@@ -101,7 +101,7 @@ targets:
         NSLocalNetworkUsageDescription: Desk lets your iPhone find and connect to this Mac.
         NSBonjourServices:
           - _desk._tcp
-        NSAppleEventsUsageDescription: Desk asks for your password when Geek Squad needs administrator rights.
+        NSAppleEventsUsageDescription: Desk asks for your password when Sam needs administrator rights.
 
   DeskKitTests:
     type: bundle.unit-test

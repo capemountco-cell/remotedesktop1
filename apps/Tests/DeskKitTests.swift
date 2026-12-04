@@ -309,3 +309,38 @@ final class MacIconTests: XCTestCase {
         XCTAssertEqual(MacIcon.symbol(model: "Mac14,13", name: "Mac Studio"), "macstudio")
     }
 }
+
+final class VoiceTextTests: XCTestCase {
+    func testFirstPhraseIsTypedAsSpoken() {
+        XCTAssertEqual(VoiceText.join(previous: nil, next: "Hello there"), "Hello there")
+    }
+
+    func testMidSentencePhraseGetsSpaceAndLowerCase() {
+        XCTAssertEqual(VoiceText.join(previous: "Meet me at", next: "The station"), " the station")
+    }
+
+    func testNewSentenceKeepsCapital() {
+        XCTAssertEqual(VoiceText.join(previous: "Done.", next: "Thanks"), " Thanks")
+    }
+
+    func testIAndAcronymsKeepCapitals() {
+        XCTAssertEqual(VoiceText.join(previous: "and then", next: "I left"), " I left")
+        XCTAssertEqual(VoiceText.join(previous: "plug in the", next: "USB cable"), " USB cable")
+        XCTAssertEqual(VoiceText.join(previous: "open it on my", next: "iPhone"), " iPhone")
+    }
+
+    func testPunctuationAttachesWithoutSpace() {
+        XCTAssertEqual(VoiceText.join(previous: "Really", next: "?"), "?")
+    }
+
+    func testNoDoubleSpace() {
+        XCTAssertEqual(VoiceText.join(previous: "Hi ", next: "There"), "there")
+    }
+
+    func testCommands() {
+        XCTAssertEqual(VoiceText.action(for: "New line."), .newLine)
+        XCTAssertEqual(VoiceText.action(for: "scratch that"), .deleteLast)
+        XCTAssertEqual(VoiceText.action(for: "  Buy milk "), .type("Buy milk"))
+        XCTAssertNil(VoiceText.action(for: "   "))
+    }
+}
