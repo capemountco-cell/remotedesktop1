@@ -189,16 +189,16 @@ private struct CallScreen: View {
     private var portrait: some View {
         let speaking = call.phase == .speaking
         let listening = (call.phase == .listening || call.phase == .approval) && dictation.isListening
-        let h: CGFloat = min(300, UIScreen.main.bounds.height * (call.phase == .approval ? 0.27 : 0.35))
-        let w = h * EmmaPortrait.aspect
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let h: CGFloat = min(240, UIScreen.main.bounds.height * (call.phase == .approval ? 0.22 : 0.29))
+        let w = h
+        let shape = Circle()
         return ZStack {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !speaking)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     ForEach(0..<2, id: \.self) { i in
                         let phase = (t * 0.8 + Double(i) * 0.5).truncatingRemainder(dividingBy: 1)
-                        RoundedRectangle(cornerRadius: 28 + phase * 14, style: .continuous)
+                        Circle()
                             .stroke(DeskTheme.success.opacity(speaking ? 0.45 * (1 - phase) : 0), lineWidth: 3)
                             .frame(width: w + phase * 36, height: h + phase * 36)
                     }
@@ -209,7 +209,7 @@ private struct CallScreen: View {
                 .frame(width: w + 16, height: h + 16)
                 .scaleEffect(listening ? 1 + CGFloat(dictation.level) * 0.06 : 1)
                 .animation(.easeOut(duration: 0.12), value: dictation.level)
-            EmmaPortrait(height: h, radius: 28)
+            EmmaPortrait(size: h)
                 .overlay(shape.stroke(speaking ? DeskTheme.success : listening ? DeskTheme.accent : DeskTheme.hairline,
                                       lineWidth: 3))
         }
