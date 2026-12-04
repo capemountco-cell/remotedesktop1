@@ -377,7 +377,7 @@ struct GeekSquadView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 8) {
-                EmmaAvatar(size: 76)
+                EmmaPortrait(height: 190, radius: 22)
                 Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 24, weight: .heavy))
                 Text(model.session.isConnected
                      ? "Your Mac tech. Tell me what’s wrong with \(model.session.mac.name) and I’ll look into it. I only change things after you say OK."
@@ -536,6 +536,22 @@ struct EmmaAvatar: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Emma's whole photo, uncropped (its own aspect ratio), for the welcome screen and calls.
+struct EmmaPortrait: View {
+    static let aspect: CGFloat = 819.0 / 954.0
+    var height: CGFloat
+    var radius: CGFloat = 24
+
+    var body: some View {
+        Image("Emma")
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: height * Self.aspect, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 

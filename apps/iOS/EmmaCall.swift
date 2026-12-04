@@ -140,7 +140,7 @@ private struct CallScreen: View {
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.2), value: status)
             }
-            .padding(.top, 18)
+            .padding(.top, 10)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 12)
             if let problem = dictation.problem {
@@ -189,30 +189,34 @@ private struct CallScreen: View {
     private var portrait: some View {
         let speaking = call.phase == .speaking
         let listening = (call.phase == .listening || call.phase == .approval) && dictation.isListening
+        let h: CGFloat = min(300, UIScreen.main.bounds.height * (call.phase == .approval ? 0.27 : 0.35))
+        let w = h * EmmaPortrait.aspect
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         return ZStack {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !speaking)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     ForEach(0..<2, id: \.self) { i in
                         let phase = (t * 0.8 + Double(i) * 0.5).truncatingRemainder(dividingBy: 1)
-                        Circle()
+                        RoundedRectangle(cornerRadius: 28 + phase * 14, style: .continuous)
                             .stroke(DeskTheme.success.opacity(speaking ? 0.45 * (1 - phase) : 0), lineWidth: 3)
-                            .frame(width: 196 + phase * 70, height: 196 + phase * 70)
+                            .frame(width: w + phase * 36, height: h + phase * 36)
                     }
                 }
             }
-            Circle()
-                .fill(DeskTheme.accent.opacity(listening ? 0.18 : 0))
-                .frame(width: 214, height: 214)
-                .scaleEffect(listening ? 1 + CGFloat(dictation.level) * 0.18 : 1)
+            shape
+                .fill(DeskTheme.accent.opacity(listening ? 0.22 : 0))
+                .frame(width: w + 16, height: h + 16)
+                .scaleEffect(listening ? 1 + CGFloat(dictation.level) * 0.06 : 1)
                 .animation(.easeOut(duration: 0.12), value: dictation.level)
-            EmmaAvatar(size: 188)
-                .overlay(Circle().stroke(speaking ? DeskTheme.success : listening ? DeskTheme.accent : DeskTheme.hairline,
-                                         lineWidth: 3))
+            EmmaPortrait(height: h, radius: 28)
+                .overlay(shape.stroke(speaking ? DeskTheme.success : listening ? DeskTheme.accent : DeskTheme.hairline,
+                                      lineWidth: 3))
         }
-        .frame(width: 270, height: 270)
-        .contentShape(Circle())
+        .frame(width: w + 40, height: h + 40)
+        .contentShape(Rectangle())
         .onTapGesture { if speaking { call.interrupt() } }
+        .accessibilityElement()
         .accessibilityLabel(speaking ? "Emma is speaking. Tap to interrupt." : "Emma")
         .accessibilityAddTraits(speaking ? .isButton : [])
     }
