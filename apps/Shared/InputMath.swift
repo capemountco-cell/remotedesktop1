@@ -1,18 +1,36 @@
 import Foundation
 import CoreGraphics
 
-/// Trackpad pointer acceleration: slow finger movements stay precise, fast flicks cross the screen.
+/// Trackpad pointer acceleration, scaled to the Mac's screen so the small phone trackpad reaches every edge.
 public enum PointerAcceleration {
     /// - Parameters:
     ///   - delta: finger movement since last event, in points
     ///   - velocity: finger speed in points/second
-    ///   - sensitivity: user setting, 0.5 ... 3
-    public static func apply(delta: CGVector, velocity: CGFloat, sensitivity: CGFloat) -> CGVector {
+    ///   - sensitivity: user setting, 0.5 ... 3 (1.2 is the default)
+    ///   - reach: Mac screen width ÷ trackpad width, both in points
+    ///
+    /// At the default speed a calm swipe across the trackpad moves the pointer about the width of the
+    /// Mac's screen; a quicker one goes about twice as far; very slow movement stays precise for small targets.
+    public static func apply(delta: CGVector, velocity: CGFloat, sensitivity: CGFloat, reach: CGFloat = 1) -> CGVector {
         let speed = abs(velocity)
-        // 1x below 150 pt/s, ramping to 2.6x at 1500 pt/s and above.
-        let t = min(max((speed - 150) / 1350, 0), 1)
-        let gain = (1 + 1.6 * t) * sensitivity * 1.6
-        return CGVector(dx: delta.dx * gain, dy: delta.dy * gain)
+        let reach = max(reach, 1)
+        let gain: CGFloat
+        if speed < 80 {
+            // Fine control: from 0.45x to 0.9x of reach.
+            gain = reach * (0.45 + 0.45 * speed / 80)
+        } else {
+            // 0.9x reach at 80 pt/s, rising to 2.3x at 1200 pt/s and above.
+            let t = min((speed - 80) / 1120, 1)
+            gain = reach * (0.9 + 1.4 * t)
+        }
+        let g = gain * sensitivity / 1.2
+        return CGVector(dx: delta.dx * g, dy: delta.dy * g)
+    }
+
+    /// How far the trackpad needs to reach on this Mac.
+    public static func reach(macWidth: CGFloat, padWidth: CGFloat) -> CGFloat {
+        guard macWidth > 0, padWidth > 40 else { return 4 }
+        return min(max(macWidth / padWidth, 1.5), 14)
     }
 }
 

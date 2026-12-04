@@ -79,7 +79,9 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     /// Accumulates sub-pixel movement so slow, careful moves aren't lost.
     private func sendMove(_ delta: CGVector, velocity: CGPoint) {
         let speed = hypot(velocity.x, velocity.y)
-        var d = PointerAcceleration.apply(delta: delta, velocity: speed, sensitivity: sensitivity)
+        let macWidth = session.flatMap { s in s.displays.first { $0.id == s.activeDisplay } }.map { CGFloat($0.width) } ?? 1512
+        let reach = PointerAcceleration.reach(macWidth: macWidth, padWidth: bounds.width)
+        var d = PointerAcceleration.apply(delta: delta, velocity: speed, sensitivity: sensitivity, reach: reach)
         d.dx += residual.dx
         d.dy += residual.dy
         let ix = d.dx.rounded(.towardZero), iy = d.dy.rounded(.towardZero)

@@ -204,6 +204,17 @@ final class InputTests: XCTestCase {
         XCTAssertEqual(PointerAcceleration.apply(delta: d, velocity: 50, sensitivity: 2).dx, slow.dx * 2, accuracy: 0.001)
     }
 
+    func testOneCalmSwipeCrossesTheMacScreen() {
+        // A 1512-pt-wide MacBook screen and a 360-pt-wide trackpad.
+        let reach = PointerAcceleration.reach(macWidth: 1512, padWidth: 360)
+        // Swipe the whole trackpad at a calm 400 pt/s, in 10-pt steps.
+        var x: CGFloat = 0
+        for _ in 0..<36 { x += PointerAcceleration.apply(delta: CGVector(dx: 10, dy: 0), velocity: 400, sensitivity: 1.2, reach: reach).dx }
+        XCTAssertGreaterThan(x, 1512)
+        // A slow, careful move stays fine: 1 pt of finger is only a few Mac points.
+        XCTAssertLessThan(PointerAcceleration.apply(delta: CGVector(dx: 1, dy: 0), velocity: 20, sensitivity: 1.2, reach: reach).dx, 3)
+    }
+
     func testScrollDirection() {
         XCTAssertEqual(ScrollMath.scroll(delta: CGVector(dx: 0, dy: 10), natural: true).dy, 15)
         XCTAssertEqual(ScrollMath.scroll(delta: CGVector(dx: 0, dy: 10), natural: false).dy, -15)
