@@ -295,3 +295,17 @@ final class AppDockOrderTests: XCTestCase {
                        ["safari", "mail"])
     }
 }
+
+final class MacIconTests: XCTestCase {
+    func testAppleSiliconLaptopFromBatteryHint() {
+        XCTAssertEqual(MacIcon.symbol(model: "MacBook (Mac16,12)", name: "Studio"), "laptopcomputer")
+    }
+    func testFallsBackToNameWhenIdentifierIsBare() {
+        XCTAssertEqual(MacIcon.symbol(model: "Mac15,3", name: "Nick’s MacBook Neo"), "laptopcomputer")
+    }
+    func testDesktops() {
+        XCTAssertEqual(MacIcon.symbol(model: "iMac21,1", name: "Office"), "desktopcomputer")
+        XCTAssertEqual(MacIcon.symbol(model: "Macmini9,1", name: "Server"), "macmini")
+        XCTAssertEqual(MacIcon.symbol(model: "Mac14,13", name: "Mac Studio"), "macstudio")
+    }
+}

@@ -228,7 +228,7 @@ struct SessionSettingsView: View {
     }
 
     private var aboutSummary: String {
-        [session.welcome?.macModel, session.welcome?.osVersion.map { "macOS \($0)" }]
+        [session.welcome?.macModel, session.welcome?.osVersion]
             .compactMap { $0 }.joined(separator: " · ").nilIfEmpty ?? "Desk ID \(DeskID.format(session.mac.deskID))"
     }
 

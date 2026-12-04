@@ -51,7 +51,7 @@ struct HomeView: View {
                         ForEach(unpaired) { n in
                             Button { pairTarget = n } label: {
                                 HStack(spacing: 14) {
-                                    Image(systemName: "desktopcomputer").font(.system(size: 22)).foregroundStyle(DeskTheme.accent)
+                                    Image(systemName: MacIcon.symbol(model: nil, name: n.name)).font(.system(size: 22)).foregroundStyle(DeskTheme.accent)
                                         .frame(width: 44, height: 44)
                                         .background(DeskTheme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     VStack(alignment: .leading, spacing: 2) {

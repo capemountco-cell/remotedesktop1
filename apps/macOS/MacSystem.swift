@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IOKit.pwr_mgt
+import IOKit.ps
 
 /// Everything Desk needs from macOS that isn't screen capture or input.
 enum MacSystem {
@@ -8,7 +9,22 @@ enum MacSystem {
 
     static var hostName: String { Host.current().localizedName ?? ProcessInfo.processInfo.hostName }
 
-    static var model: String { sysctlString("hw.model") ?? "Mac" }
+    /// "MacBook (Mac16,12)" on a Mac with a built-in battery, else the identifier, so the iPhone can
+    /// show a laptop or desktop icon (Apple silicon identifiers don't say which).
+    static var model: String {
+        let id = sysctlString("hw.model") ?? "Mac"
+        if id.lowercased().hasPrefix("macbook") || !hasInternalBattery { return id }
+        return "MacBook (\(id))"
+    }
+
+    static var hasInternalBattery: Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
+        return list.contains { ps in
+            guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any] else { return false }
+            return d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+        }
+    }
 
     static var osVersion: String {
         let v = ProcessInfo.processInfo.operatingSystemVersion

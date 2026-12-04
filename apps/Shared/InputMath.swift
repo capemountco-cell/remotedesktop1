@@ -107,3 +107,19 @@ public enum PhoneDisplayMath {
         return (even(short), even(Int(Double(long) * 0.72)))
     }
 }
+
+/// Picks the SF Symbol for a Mac from what it reports about itself and its name.
+/// Apple silicon Macs report bare identifiers like "Mac16,12", so the Mac also says whether it
+/// runs on battery ("MacBook (Mac16,12)"); the name ("Nick's MacBook Neo") is the fallback.
+public enum MacIcon {
+    public static func symbol(model: String?, name: String) -> String {
+        for text in [model ?? "", name].map({ $0.lowercased() }) {
+            if text.contains("macbook") || text.contains("laptop") { return "laptopcomputer" }
+            if text.contains("imac") { return "desktopcomputer" }
+            if text.contains("mini") { return "macmini" }
+            if text.contains("studio") { return "macstudio" }
+            if text.contains("mac pro") || text.contains("macpro") { return "macpro.gen3" }
+        }
+        return "laptopcomputer"
+    }
+}

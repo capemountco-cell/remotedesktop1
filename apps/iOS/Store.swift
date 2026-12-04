@@ -15,14 +15,7 @@ struct SavedMac: Codable, Identifiable, Equatable, Hashable {
     var appVersion: String?
     var lastConnected: Date?
 
-    var symbol: String {
-        let m = (model ?? "").lowercased()
-        if m.contains("book") { return "laptopcomputer" }
-        if m.contains("imac") { return "desktopcomputer" }
-        if m.contains("mini") || m.contains("macmini") { return "macmini" }
-        if m.contains("studio") { return "macstudio" }
-        return "desktopcomputer"
-    }
+    var symbol: String { MacIcon.symbol(model: model, name: name) }
 }
 
 enum Keychain {
