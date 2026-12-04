@@ -1,15 +1,46 @@
 import SwiftUI
 import AppKit
 
-/// Desk ▸ Settings… (⌘,): the things you set once, kept out of the small main window.
+/// Desk ▸ Settings… (⌘,): the things you set once. A sheet that slides down inside Desk's window,
+/// with General, iPhones and Activity as tabs. Done or Esc closes it.
 struct HostSettingsView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case general = "General", iphones = "iPhones", activity = "Activity"
+        var id: String { rawValue }
+    }
+
+    @State private var tab: Tab = .general
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
-            DevicesSettings().tabItem { Label("iPhones", systemImage: "iphone") }
-            ActivitySettings().tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
+        VStack(spacing: 0) {
+            HStack {
+                Text("Settings").font(.system(size: 15, weight: .bold))
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases) { t in Text(t.rawValue).tag(t) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+            Group {
+                switch tab {
+                case .general: GeneralSettings()
+                case .iphones: DevicesSettings()
+                case .activity: ActivitySettings()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 480, height: 460)
+        .frame(width: HostMainView.size.width - 10, height: HostMainView.size.height - 20)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
+        .onExitCommand { dismiss() }
     }
 }
 
@@ -20,7 +51,7 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Keep this Mac awake", selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
+                Picker("Keep awake", selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
                     ForEach(AwakeMode.allCases) { m in Text(m.menuTitle).tag(m) }
                 }
                 Text(host.awakeMode.detail).font(.caption).foregroundStyle(.secondary)
@@ -30,14 +61,14 @@ private struct GeneralSettings: View {
             }
 
             Section("Desk on iPhone") {
-                Toggle("Renew and update it automatically", isOn: $installer.autoKeep)
+                Toggle("Renew and update automatically", isOn: $installer.autoKeep)
                 if installer.hasPassword {
                     LabeledContent("Apple ID", value: installer.appleID)
                 }
             }
 
             Section {
-                Toggle("Let Emma, Desk’s AI tech, run commands", isOn: $host.allowAICommands)
+                Toggle("Let Emma run commands", isOn: $host.allowAICommands)
             } header: { Text("Emma, AI tech") } footer: {
                 Text("Each command is approved on your iPhone first. Dangerous ones are always blocked.")
             }

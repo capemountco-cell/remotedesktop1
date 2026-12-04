@@ -3,7 +3,7 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 
 /// Desk's window: small and fixed, like a utility. It answers one question: is my iPhone able to use this Mac?
-/// Everything you set once lives in the Settings window.
+/// Everything you set once lives in Settings, a sheet inside this window.
 struct HostMainView: View {
     @EnvironmentObject var host: HostController
     @AppStorage("setupDone") private var setupDone = false
@@ -22,6 +22,11 @@ struct HostMainView: View {
         .background(DeskTheme.background)
         .foregroundStyle(DeskTheme.textPrimary)
         .phoneCodeSheet()
+        .sheet(isPresented: $host.showSettings) {
+            HostSettingsView()
+                .environmentObject(host)
+                .preferredColorScheme(.dark)
+        }
     }
 }
 
@@ -116,7 +121,7 @@ struct CompactHome: View {
 
     private var footer: some View {
         HStack {
-            SettingsLink {
+            Button { host.showSettings = true } label: {
                 Label("Settings", systemImage: "gearshape")
             }
             .buttonStyle(.borderless)

@@ -210,7 +210,7 @@ struct MenuBarPanel: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            SettingsLink { Label("Settings…", systemImage: "gearshape") }
+            Button { openMain(); host.showSettings = true } label: { Label("Settings…", systemImage: "gearshape") }
                 .keyboardShortcut(",")
             if state != .ready {
                 Button("Open Desk") { openMain() }
