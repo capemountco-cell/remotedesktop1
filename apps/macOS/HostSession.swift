@@ -1,0 +1,201 @@
+import AppKit
+import Network
+
+/// One connected iPhone: streams the screen to it and applies its input.
+final class HostSession: ObservableObject, Identifiable {
+    let id = UUID()
+    let link: DeskLink
+    private weak var host: HostController?
+    private let streamer = ScreenStreamer()
+    private let injector = InputInjector()
+    private let work = DispatchQueue(label: "desk.session.work", qos: .userInitiated)
+    private var settings = StreamSettings()
+    private var virtualDisplayID: CGDirectDisplayID?
+
+    @Published private(set) var deviceName = "iPhone"
+    @Published private(set) var deviceID = ""
+    @Published private(set) var connectedAt: Date?
+    @Published private(set) var framesSent = 0
+
+    init(connection: NWConnection, host: HostController) {
+        self.link = DeskLink(connection: connection, queue: DispatchQueue(label: "desk.session.link", qos: .userInteractive))
+        self.host = host
+    }
+
+    func start() {
+        guard let host else { return }
+        link.onSecure = { [weak self] _, hello in
+            guard let self, let hello else { return }
+            DispatchQueue.main.async { self.didAuthenticate(hello) }
+        }
+        link.onEnvelope = { [weak self] env in
+            guard case .control(let m) = env else { return }
+            self?.handle(m)
+        }
+        link.onClose = { [weak self] _ in
+            guard let self else { return }
+            Task { await self.streamer.stop() }
+            DispatchQueue.main.async {
+                if let v = self.virtualDisplayID { VirtualDisplayManager.shared.remove(v) }
+                if self.connectedAt != nil { self.host?.log(device: self.deviceName, title: "Disconnected", detail: "", ok: true) }
+                self.host?.sessionEnded(self)
+            }
+        }
+        link.startHost(authenticator: host)
+    }
+
+    func disconnect() { link.close() }
+
+    private func didAuthenticate(_ hello: ClientHello) {
+        guard let host else { return }
+        deviceName = hello.deviceName
+        deviceID = hello.deviceID
+        connectedAt = Date()
+        let key: Data? = hello.mode == .pair ? host.trust(deviceID: hello.deviceID, name: hello.deviceName) : nil
+        if !ScreenStreamer.hasPermission { ScreenStreamer.requestPermission() }
+        if !InputInjector.isTrusted { InputInjector.requestTrust() }
+
+        streamer.onFrame = { [weak self] frame in
+            guard let self else { return }
+            self.link.send(.frame(frame))
+            DispatchQueue.main.async { self.framesSent += 1 }
+        }
+        streamer.onStop = { [weak self] error in
+            self?.link.send(.notice("Screen sharing stopped: \(error?.localizedDescription ?? "unknown reason")"))
+        }
+
+        Task {
+            let displays = await ScreenStreamer.displays()
+            let active = displays.first(where: { $0.id == CGMainDisplayID() })?.id ?? displays.first?.id ?? CGMainDisplayID()
+            let welcome = Welcome(hostName: MacSystem.hostName, deskID: host.deskID, macModel: MacSystem.model,
+                                  osVersion: MacSystem.osVersion, appVersion: MacSystem.appVersion, deviceKey: key,
+                                  displays: displays, activeDisplayID: active, macAddress: MacSystem.primaryMACAddress(),
+                                  aiCommandsAllowed: host.allowAICommands, streamSettings: settings)
+            link.send(.welcome(welcome))
+            if !ScreenStreamer.hasPermission {
+                link.send(.notice("Allow Screen Recording for Desk on the Mac (System Settings › Privacy & Security), then reconnect."))
+            }
+            if !InputInjector.isTrusted {
+                link.send(.notice("Allow Accessibility for Desk on the Mac so your taps and keys reach it."))
+            }
+            await startStream(display: active)
+            sendApps()
+        }
+    }
+
+    private func startStream(display: CGDirectDisplayID) async {
+        do {
+            try await streamer.start(displayID: display, settings: settings)
+            injector.displayID = streamer.displayID
+        } catch {
+            link.send(.notice("Can't capture the screen: \(error.localizedDescription)"))
+        }
+    }
+
+    private func sendDisplays() {
+        Task {
+            let displays = await ScreenStreamer.displays()
+            link.send(.displays(displays, active: streamer.displayID))
+        }
+    }
+
+    private func sendApps() {
+        work.async { [weak self] in
+            self?.link.send(.apps(MacSystem.runningApps()))
+        }
+    }
+
+    // MARK: Messages (on the link queue — keep input handling inline for low latency)
+
+    private func handle(_ m: ControlMessage) {
+        switch m {
+        case .frameAck: streamer.acknowledge()
+        case .mouseMove(let dx, let dy): injector.moveBy(dx: dx, dy: dy)
+        case .mouseMoveTo(let x, let y): injector.moveTo(x: x, y: y)
+        case .mouseButton(let b, let down): injector.button(b, down: down)
+        case .click(let b, let count): injector.click(b, count: count)
+        case .scroll(let dx, let dy): injector.scroll(dx: dx, dy: dy)
+        case .key(let code, let down, let mods): injector.key(code, down: down, modifiers: mods)
+        case .keyTap(let code, let mods): injector.tap(code, modifiers: mods)
+        case .media(let k): DispatchQueue.main.async { self.injector.media(k) }
+        case .typeText(let t): injector.type(t)
+        case .setStreamSettings(let s):
+            settings = s.clamped
+            streamer.update(settings: settings)
+        case .selectDisplay(let id):
+            Task {
+                try? await streamer.switchDisplay(id)
+                injector.displayID = streamer.displayID
+                sendDisplays()
+            }
+        case .virtualDisplay(let enabled, let w, let h):
+            DispatchQueue.main.async { self.setVirtualDisplay(enabled: enabled, width: w, height: h) }
+        case .power(let action):
+            host?.log(device: deviceName, title: "Power: \(action.rawValue)", detail: "", ok: true)
+            DispatchQueue.main.async { MacSystem.perform(action) }
+        case .launchApp(let bundleID):
+            DispatchQueue.main.async {
+                MacSystem.activate(bundleID: bundleID)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.sendApps() }
+            }
+        case .appsRequest: sendApps()
+        case .systemInfoRequest:
+            work.async { [weak self] in self?.link.send(.systemInfo(MacSystem.systemSnapshot())) }
+        case .runCommand(let id, let command, let admin): run(id: id, command: command, admin: admin)
+        case .clipboardSet(let text):
+            DispatchQueue.main.async { MacSystem.clipboardText = text }
+        case .clipboardRequest:
+            DispatchQueue.main.async { self.link.send(.clipboard(MacSystem.clipboardText)) }
+        case .ping(let t): link.send(.pong(t: t))
+        default: break
+        }
+    }
+
+    private func setVirtualDisplay(enabled: Bool, width: Int, height: Int) {
+        if enabled {
+            if let old = virtualDisplayID { VirtualDisplayManager.shared.remove(old) }
+            guard let id = VirtualDisplayManager.shared.create(width: width, height: height) else {
+                link.send(.notice("This Mac couldn't add a virtual display."))
+                return
+            }
+            virtualDisplayID = id
+            // Give WindowServer a moment to bring the display online before capturing it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                Task {
+                    try? await self.streamer.switchDisplay(id)
+                    self.injector.displayID = self.streamer.displayID
+                    self.sendDisplays()
+                }
+            }
+        } else if let id = virtualDisplayID {
+            virtualDisplayID = nil
+            Task {
+                try? await streamer.switchDisplay(CGMainDisplayID())
+                injector.displayID = streamer.displayID
+                await MainActor.run { VirtualDisplayManager.shared.remove(id) }
+                sendDisplays()
+            }
+        }
+    }
+
+    private func run(id: String, command: String, admin: Bool) {
+        guard let host else { return }
+        guard host.allowAICommands else {
+            link.send(.commandRejected(id: id, reason: "Running commands is turned off in Desk on the Mac."))
+            return
+        }
+        let (cmd, hadSudo) = CommandSafety.stripSudo(command)
+        if case .blocked(let reason) = CommandSafety.check(cmd) {
+            host.log(device: deviceName, title: "Blocked command", detail: cmd, ok: false)
+            link.send(.commandRejected(id: id, reason: "Blocked by Desk for safety: \(reason)."))
+            return
+        }
+        let name = deviceName
+        work.async { [weak self] in
+            let result = MacSystem.run(CommandSafety.launchArguments(command: cmd, admin: admin || hadSudo))
+            host.log(device: name, title: "Ran command (exit \(result.exitCode))", detail: cmd, ok: result.exitCode == 0)
+            self?.link.send(.commandOutput(id: id, output: CommandSafety.truncate(result.output),
+                                           exitCode: result.exitCode, durationMs: result.durationMs))
+        }
+    }
+}

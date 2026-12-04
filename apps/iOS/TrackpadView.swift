@@ -1,0 +1,145 @@
+import SwiftUI
+import UIKit
+
+/// The dark trackpad well from the reference design.
+/// One finger moves, tap clicks, double tap double-clicks, two-finger tap right-clicks,
+/// two fingers scroll, press-and-hold then move drags.
+struct TrackpadView: UIViewRepresentable {
+    let session: SessionController
+    @AppStorage(Prefs.sensitivity) private var sensitivity = 1.2
+    @AppStorage(Prefs.naturalScroll) private var naturalScroll = true
+    @AppStorage(Prefs.haptics) private var haptics = true
+
+    func makeUIView(context: Context) -> TrackpadSurface {
+        let v = TrackpadSurface()
+        v.session = session
+        return v
+    }
+
+    func updateUIView(_ v: TrackpadSurface, context: Context) {
+        v.session = session
+        v.sensitivity = CGFloat(sensitivity)
+        v.naturalScroll = naturalScroll
+        v.haptics = haptics
+    }
+}
+
+final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
+    weak var session: SessionController?
+    var sensitivity: CGFloat = 1.2
+    var naturalScroll = true
+    var haptics = true
+
+    private var clicks = ClickCounter()
+    private var lastPan = CGPoint.zero
+    private var lastScroll = CGPoint.zero
+    private var lastDrag = CGPoint.zero
+    private var residual = CGVector.zero
+    private let tapFeedback = UIImpactFeedbackGenerator(style: .light)
+    private let dragFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        backgroundColor = .clear
+        accessibilityLabel = "Trackpad"
+        accessibilityHint = "Move one finger to move the pointer. Tap to click. Tap with two fingers to right-click."
+
+        let move = UIPanGestureRecognizer(target: self, action: #selector(onMove(_:)))
+        move.maximumNumberOfTouches = 1
+        let scroll = UIPanGestureRecognizer(target: self, action: #selector(onScroll(_:)))
+        scroll.minimumNumberOfTouches = 2
+        scroll.maximumNumberOfTouches = 2
+        let tap = UITapGestureRecognizer(target: self, action: #selector(onTap(_:)))
+        let twoTap = UITapGestureRecognizer(target: self, action: #selector(onTwoFingerTap(_:)))
+        twoTap.numberOfTouchesRequired = 2
+        let threeTap = UITapGestureRecognizer(target: self, action: #selector(onThreeFingerTap(_:)))
+        threeTap.numberOfTouchesRequired = 3
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold(_:)))
+        hold.minimumPressDuration = 0.32
+        hold.allowableMovement = 12
+
+        move.require(toFail: hold)
+        tap.require(toFail: twoTap)
+        twoTap.require(toFail: threeTap)
+        for g in [move, scroll, tap, twoTap, threeTap, hold] as [UIGestureRecognizer] {
+            g.delegate = self
+            addGestureRecognizer(g)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    private func feedback(_ g: UIImpactFeedbackGenerator) { if haptics { g.impactOccurred() } }
+
+    /// Accumulates sub-pixel movement so slow, careful moves aren't lost.
+    private func sendMove(_ delta: CGVector, velocity: CGPoint) {
+        let speed = hypot(velocity.x, velocity.y)
+        var d = PointerAcceleration.apply(delta: delta, velocity: speed, sensitivity: sensitivity)
+        d.dx += residual.dx
+        d.dy += residual.dy
+        let ix = d.dx.rounded(.towardZero), iy = d.dy.rounded(.towardZero)
+        residual = CGVector(dx: d.dx - ix, dy: d.dy - iy)
+        if ix != 0 || iy != 0 { session?.send(.mouseMove(dx: Double(ix), dy: Double(iy))) }
+    }
+
+    @objc private func onMove(_ g: UIPanGestureRecognizer) {
+        let p = g.translation(in: self)
+        switch g.state {
+        case .began: lastPan = p; residual = .zero
+        case .changed:
+            sendMove(CGVector(dx: p.x - lastPan.x, dy: p.y - lastPan.y), velocity: g.velocity(in: self))
+            lastPan = p
+        default: break
+        }
+    }
+
+    @objc private func onScroll(_ g: UIPanGestureRecognizer) {
+        let p = g.translation(in: self)
+        switch g.state {
+        case .began: lastScroll = p
+        case .changed:
+            let d = ScrollMath.scroll(delta: CGVector(dx: p.x - lastScroll.x, dy: p.y - lastScroll.y), natural: naturalScroll)
+            session?.send(.scroll(dx: Double(d.dx), dy: Double(d.dy)))
+            lastScroll = p
+        default: break
+        }
+    }
+
+    @objc private func onTap(_ g: UITapGestureRecognizer) {
+        let count = clicks.register(at: g.location(in: self), time: ProcessInfo.processInfo.systemUptime)
+        session?.send(.click(.left, count: count))
+        feedback(tapFeedback)
+    }
+
+    @objc private func onTwoFingerTap(_ g: UITapGestureRecognizer) {
+        session?.send(.click(.right, count: 1))
+        feedback(tapFeedback)
+    }
+
+    @objc private func onThreeFingerTap(_ g: UITapGestureRecognizer) {
+        session?.send(.media(.missionControl))
+        feedback(tapFeedback)
+    }
+
+    @objc private func onHold(_ g: UILongPressGestureRecognizer) {
+        let p = g.location(in: self)
+        switch g.state {
+        case .began:
+            lastDrag = p
+            residual = .zero
+            session?.send(.mouseButton(.left, down: true))
+            feedback(dragFeedback)
+        case .changed:
+            sendMove(CGVector(dx: p.x - lastDrag.x, dy: p.y - lastDrag.y), velocity: .zero)
+            lastDrag = p
+        case .ended, .cancelled, .failed:
+            session?.send(.mouseButton(.left, down: false))
+        default: break
+        }
+    }
+}

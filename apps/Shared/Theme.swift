@@ -1,0 +1,35 @@
+import SwiftUI
+
+/// Desk design tokens, taken from the reference designs: near-black glass panels, a dark trackpad well,
+/// pill toolbars, one bright blue action color.
+public enum DeskTheme {
+    public static let background = Color(red: 0.039, green: 0.039, blue: 0.047)       // #0A0A0C
+    public static let panel = Color(red: 0.110, green: 0.110, blue: 0.122)            // #1C1C1F
+    public static let panelRaised = Color(red: 0.165, green: 0.165, blue: 0.180)      // #2A2A2E
+    public static let trackpad = Color(red: 0.078, green: 0.078, blue: 0.090)         // #141417
+    public static let hairline = Color.white.opacity(0.08)
+    public static let key = Color(red: 0.200, green: 0.200, blue: 0.216)              // #333337
+    public static let keyPressed = Color(red: 0.330, green: 0.330, blue: 0.350)
+    public static let textPrimary = Color.white
+    public static let textSecondary = Color.white.opacity(0.62)
+    public static let textTertiary = Color.white.opacity(0.38)
+    public static let accent = Color(red: 0.039, green: 0.518, blue: 1.0)             // #0A84FF
+    public static let success = Color(red: 0.188, green: 0.820, blue: 0.345)          // #30D158
+    public static let warning = Color(red: 1.0, green: 0.624, blue: 0.039)            // #FF9F0A
+    public static let danger = Color(red: 1.0, green: 0.271, blue: 0.227)             // #FF453A
+    public static let geek = Color(red: 0.486, green: 0.361, blue: 1.0)               // #7C5CFF, Geek Squad
+    public static let orange = Color(red: 0.949, green: 0.329, blue: 0.106)           // #F2541B
+
+    public static let radiusSmall: CGFloat = 10
+    public static let radius: CGFloat = 16
+    public static let radiusLarge: CGFloat = 24
+    public static let minTouch: CGFloat = 44
+}
+
+public extension View {
+    func deskCard(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).stroke(DeskTheme.hairline))
+    }
+}

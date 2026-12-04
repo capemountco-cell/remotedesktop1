@@ -1,0 +1,5 @@
+Desk.xcodeproj/
+build/
+out/
+dmg/
+*.log
