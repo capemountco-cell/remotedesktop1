@@ -99,13 +99,16 @@ enum MenuBarIcon {
     }()
 
     private static let connectedImage: NSImage = {
-        let g = glyph.size
-        let pill = NSSize(width: max(34, g.width + 16), height: 20)
+        // Proportions of the reference: the glyph about 55% of the pill's height, the pill 2.2× as wide as tall.
+        let pill = NSSize(width: 44, height: 20)
+        let glyphHeight: CGFloat = 11
+        let g = NSSize(width: glyph.size.width / max(glyph.size.height, 1) * glyphHeight, height: glyphHeight)
         let image = NSImage(size: pill, flipped: false) { rect in
             NSColor(srgbRed: 0.188, green: 0.820, blue: 0.345, alpha: 1).setFill() // DeskTheme.success
             NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
             // The glyph in white: draw it, then fill over it keeping only its shape.
-            let glyphRect = NSRect(x: (rect.width - g.width) / 2, y: (rect.height - g.height) / 2, width: g.width, height: g.height)
+            let glyphRect = NSRect(x: ((rect.width - g.width) / 2).rounded(), y: ((rect.height - g.height) / 2).rounded(),
+                                   width: g.width, height: g.height)
             let white = NSImage(size: g, flipped: false) { r in
                 glyph.draw(in: r)
                 NSColor.white.set()
