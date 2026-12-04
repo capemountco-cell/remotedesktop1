@@ -332,104 +332,102 @@ struct GeekSquadView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            EmmaAvatar(size: 40, online: model.session.isConnected)
+            EmmaAvatar(size: 32)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(EmmaAvatar.name).font(.system(size: 17, weight: .bold))
-                    Text("AI")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(DeskTheme.geek.opacity(0.25), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(EmmaAvatar.name).font(.system(size: 16, weight: .semibold))
+                    Text("AI").font(.system(size: 12, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
                         .accessibilityLabel("AI assistant")
                 }
                 Text(model.headerStatus)
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
-            Button(action: startCall) {
-                Image(systemName: "phone.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(DeskTheme.success, in: Circle())
-            }
-            .accessibilityLabel("Call \(EmmaAvatar.name)")
+            Button(action: startCall) { PlainIcon(symbol: "phone") }
+                .accessibilityLabel("Call \(EmmaAvatar.name)")
             Menu {
                 Toggle(isOn: $voiceReplies) { Label("Speak replies", systemImage: "speaker.wave.2") }
                 Toggle(isOn: $shareScreen) { Label("Let Emma see my screen", systemImage: "eye") }
                 Divider()
                 Button(role: .destructive) { model.newChat() } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
             } label: {
-                CircleIcon(symbol: "ellipsis")
+                PlainIcon(symbol: "ellipsis")
             }
             .accessibilityLabel("Options")
-            Button { model.stopSpeaking(); dismiss() } label: { CircleIcon(symbol: "xmark") }
+            Button { model.stopSpeaking(); dismiss() } label: { PlainIcon(symbol: "xmark") }
                 .accessibilityLabel("Close")
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
         .overlay(alignment: .bottom) { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
     }
 
     // MARK: Intro
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(spacing: 8) {
-                EmmaPortrait(height: 190, radius: 22)
-                Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 24, weight: .heavy))
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(spacing: 6) {
+                EmmaPortrait(height: 112, radius: 14).padding(.bottom, 8)
+                Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 22, weight: .semibold))
                 Text(model.session.isConnected
-                     ? "Your Mac tech. Tell me what’s wrong with \(model.session.mac.name) and I’ll look into it. I only change things after you say OK."
-                     : "Your Mac tech. Connect to your Mac and tell me what’s wrong. I only change things after you say OK.")
+                     ? "I can look into problems with \(model.session.mac.name). Nothing changes until you say OK."
+                     : "Connect to your Mac and I’ll look into what’s wrong. Nothing changes until you say OK.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 300)
                 Button(action: startCall) {
-                    Label("Talk to \(EmmaAvatar.name) live", systemImage: "phone.fill")
-                        .font(.system(.body, weight: .semibold))
-                        .padding(.horizontal, 22).frame(minHeight: 50)
-                        .background(DeskTheme.success, in: Capsule())
-                        .foregroundStyle(.white)
+                    Label("Start a voice call", systemImage: "phone")
+                        .font(.system(size: 15, weight: .medium))
+                        .padding(.horizontal, 18).frame(minHeight: 44)
+                        .background(DeskTheme.panel, in: Capsule())
+                        .foregroundStyle(DeskTheme.textPrimary)
                 }
-                .padding(.top, 6)
-                Text("She talks you through it step by step.")
-                    .font(.footnote).foregroundStyle(DeskTheme.textTertiary)
+                .padding(.top, 10)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
 
-            Text("Common fixes")
-                .font(.system(size: 13, weight: .semibold)).textCase(.uppercase)
-                .foregroundStyle(DeskTheme.textSecondary)
-                .padding(.top, 4)
-            VStack(spacing: 8) {
-                ForEach(showAllSuggestions ? GeekSquadModel.suggestionItems : Array(GeekSquadModel.suggestionItems.prefix(5)), id: \.text) { s in
-                    Button { model.send(s.text) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: s.symbol)
-                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .background(s.tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            Text(s.text).font(.system(size: 15)).foregroundStyle(DeskTheme.textPrimary)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(DeskTheme.textTertiary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Common issues")
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .padding(.leading, 14)
+                let items = showAllSuggestions ? GeekSquadModel.suggestionItems : Array(GeekSquadModel.suggestionItems.prefix(5))
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.text) { i, s in
+                        Button { model.send(s.text) } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: s.symbol)
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(DeskTheme.textSecondary)
+                                    .frame(width: 22)
+                                HStack {
+                                    Text(s.text).font(.system(size: 16)).foregroundStyle(DeskTheme.textPrimary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.textTertiary)
+                                }
+                                .frame(minHeight: 50)
+                                .overlay(alignment: .bottom) {
+                                    if i < items.count - 1 { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
+                                }
+                            }
+                            .padding(.leading, 14).padding(.trailing, 12)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 14).frame(minHeight: 52)
-                        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-            }
-            if !showAllSuggestions {
-                Button { withAnimation { showAllSuggestions = true } } label: {
-                    Text("More: apps, Bluetooth, printing")
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if !showAllSuggestions {
+                    Button { withAnimation { showAllSuggestions = true } } label: {
+                        Text("More topics")
+                            .font(.system(size: 15)).foregroundStyle(DeskTheme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
                 }
             }
         }
+        .padding(.top, 8)
     }
 
     // MARK: Composer
@@ -493,7 +491,7 @@ extension GeekSquadModel {
         if messages.last?.steps.contains(where: { $0.status == .running }) == true { return "Working on your Mac…" }
         if thinking { return "Thinking…" }
         if messages.last?.steps.contains(where: { $0.status == .pending }) == true { return "Waiting for your OK" }
-        return session.isConnected ? "Online · connected to \(session.mac.name)" : "Online · Mac not connected"
+        return session.isConnected ? "Connected to \(session.mac.name)" : "Mac not connected"
     }
 
     /// Beside the typing dots.
@@ -505,14 +503,15 @@ extension GeekSquadModel {
     }
 }
 
-private struct CircleIcon: View {
+/// A borderless header icon with a 44 pt touch target.
+private struct PlainIcon: View {
     let symbol: String
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .bold))
+            .font(.system(size: 17, weight: .regular))
             .foregroundStyle(DeskTheme.textPrimary)
             .frame(width: 44, height: 44)
-            .background(DeskTheme.panel, in: Circle())
+            .contentShape(Rectangle())
     }
 }
 
