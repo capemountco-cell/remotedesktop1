@@ -6,33 +6,40 @@ struct MacSetupView: View {
     @EnvironmentObject var host: HostController
     let onDone: () -> Void
     @State private var askedScreen = false
+    @AppStorage("setup.phoneStepDone") private var phoneStepDone = false
+    @ObservedObject private var installer = PhoneInstaller.shared
 
     private var step: Int {
-        if !host.screenPermission { return 0 }
-        if !host.accessibilityPermission { return 1 }
-        return 2
+        if !phoneStepDone && !installer.hasInstalled { return 0 }
+        if !host.screenPermission { return 1 }
+        if !host.accessibilityPermission { return 2 }
+        return 3
     }
 
     var body: some View {
         VStack(spacing: 24) {
             HStack(spacing: 10) {
-                ForEach(0..<3) { i in
+                ForEach(0..<4) { i in
                     Capsule().fill(i <= step ? DeskTheme.accent : DeskTheme.panelRaised)
                         .frame(width: i == step ? 36 : 12, height: 12)
                 }
             }
-            .accessibilityLabel("Step \(step + 1) of 3")
+            .accessibilityLabel("Step \(step + 1) of 4")
             .padding(.top, 28)
 
+            ScrollView {
             Group {
                 switch step {
-                case 0: screen
-                case 1: accessibility
+                case 0: phone
+                case 1: screen
+                case 2: accessibility
                 default: scan
                 }
             }
             .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
             .animation(.easeInOut, value: step)
+            }
 
             Spacer(minLength: 0)
             Button("Show all settings") { onDone() }
@@ -43,6 +50,21 @@ struct MacSetupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
         .foregroundStyle(DeskTheme.textPrimary)
+    }
+
+    private var phone: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "iphone.gen3").font(.system(size: 64)).foregroundStyle(DeskTheme.accent)
+                .accessibilityHidden(true)
+            Text("First, put Desk on your iPhone").font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
+            Text("This Mac installs it for you. Sign in with your Apple ID and plug in your iPhone.")
+                .font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+            PhoneInstallPanel(onFinished: { phoneStepDone = true })
+                .padding(20)
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+            Button("Desk is already on my iPhone") { phoneStepDone = true }
+                .buttonStyle(.link).font(.title3)
+        }
     }
 
     private var screen: some View {

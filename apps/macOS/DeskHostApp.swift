@@ -27,6 +27,8 @@ struct DeskHostApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         HostController.shared.start()
+        // Keeps Desk on the iPhone signed and up to date while this Mac app runs.
+        Task { @MainActor in PhoneInstaller.shared.start() }
     }
 
     // Keep serving iPhones after the window is closed; the menu bar item stays.

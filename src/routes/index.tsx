@@ -458,8 +458,7 @@ function Download() {
     <section id="download" className="mx-auto max-w-6xl px-5 py-16">
       <h2 className="text-[34px] font-bold tracking-tight sm:text-[44px]">Get Desk.</h2>
       <p className="mt-3 max-w-xl text-[17px] text-desk-ink/60">
-        Install the Mac app on the Mac you want to control, and the iPhone app on your phone. Both
-        are free.
+        Download one app for your Mac. It puts Desk on your iPhone for you, and keeps it up to date.
       </p>
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <div className="flex flex-col rounded-[28px] bg-white p-8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -473,6 +472,9 @@ function Download() {
           <ol className="mt-5 flex-1 list-decimal space-y-1.5 pl-5 text-[15px] text-desk-ink/70">
             <li>Open Desk.dmg and drag Desk to Applications.</li>
             <li>The first time, right-click Desk › Open › Open (it isn't from the App Store).</li>
+            <li>
+              Plug in your iPhone and sign in with your Apple ID. Desk installs the iPhone app.
+            </li>
             <li>Allow Screen Recording and Accessibility when Desk asks.</li>
           </ol>
           <a
@@ -489,19 +491,17 @@ function Download() {
           <h3 className="mt-5 text-[24px] font-bold">Desk for iPhone</h3>
           <p className="mt-2 text-[15px] text-desk-ink/60">iOS 17 or later · iPhone and iPad</p>
           <ol className="mt-5 flex-1 list-decimal space-y-1.5 pl-5 text-[15px] text-desk-ink/70">
-            <li>Download Desk.ipa on your computer.</li>
-            <li>
-              Open Sideloadly, connect your iPhone, drop in Desk.ipa and sign in with your Apple ID.
-            </li>
+            <li>Desk for Mac installs it: plug in your iPhone and click Put Desk on my iPhone.</li>
             <li>
               On the iPhone: Settings › General › VPN & Device Management › trust your Apple ID.
             </li>
+            <li>Desk for Mac renews it every week and installs updates on its own.</li>
           </ol>
           <a
             href={IPA_URL}
-            className="mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-desk-purple px-6 text-base font-semibold text-white transition hover:opacity-90"
+            className="mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-desk-ink/5 px-6 text-base font-semibold text-desk-ink transition hover:bg-desk-ink/10"
           >
-            <ArrowDownToLine className="h-4 w-4" /> Download for iPhone (.ipa)
+            <ArrowDownToLine className="h-4 w-4" /> Or download the .ipa yourself
           </a>
         </div>
       </div>
@@ -665,8 +665,8 @@ function Faq() {
       "No. Start the 4-day trial with just an email. Add a card before it ends to keep going, or do nothing and it simply stops.",
     ],
     [
-      "Why do I install the iPhone app with Sideloadly?",
-      "Desk for iPhone isn't on the App Store yet. Sideloadly signs it with your own Apple ID; with a free Apple ID it needs re-signing every 7 days.",
+      "How does the iPhone app get installed?",
+      "Desk for iPhone isn't on the App Store yet, so Desk for Mac installs it for you, signed with your own Apple ID. With a free Apple ID that signing lasts 7 days; Desk for Mac renews it and installs new versions on its own whenever your iPhone is plugged in or on the same Wi-Fi.",
     ],
   ];
   return (

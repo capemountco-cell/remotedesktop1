@@ -7,11 +7,14 @@ struct HostMainView: View {
     @AppStorage("setupDone") private var setupDone = false
 
     var body: some View {
-        if !setupDone && host.trusted.isEmpty {
-            MacSetupView { setupDone = true }
-        } else {
-            dashboard
+        Group {
+            if !setupDone && host.trusted.isEmpty {
+                MacSetupView { setupDone = true }
+            } else {
+                dashboard
+            }
         }
+        .phoneCodeSheet()
     }
 
     private var dashboard: some View {
@@ -19,6 +22,7 @@ struct HostMainView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 PairingCard()
+                PhoneAppCard()
                 PermissionsCard()
                 if !host.sessions.isEmpty { ConnectedCard() }
                 TrustedCard()

@@ -31,6 +31,31 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Cache the iPhone installer build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/installer/target
+          key: desk-installer-${{ hashFiles('apps/installer/Cargo.lock', 'apps/installer/src/**') }}
+          restore-keys: desk-installer-
+
+      - name: Build iPhone installer (Apple silicon + Intel)
+        working-directory: apps/installer
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo test --release --locked
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/desk-installer \
+            target/aarch64-apple-darwin/release/desk-installer \
+            target/x86_64-apple-darwin/release/desk-installer
+          codesign --force --sign - dist/desk-installer
+          file dist/desk-installer
+          ./dist/desk-installer devices || true
+
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -62,6 +87,7 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual | tail -n 30
           APP=build/mac/Build/Products/Release/Desk.app
           test -d "$APP"
+          test -x "$APP/Contents/Resources/desk-installer"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
           mkdir -p dmg

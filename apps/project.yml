@@ -72,6 +72,10 @@ targets:
     sources:
       - path: Shared
       - path: macOS
+      # Puts Desk for iPhone on the user's iPhone; built by CI from installer/ before this target.
+      - path: installer/dist/desk-installer
+        optional: true
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.desk.mac
