@@ -21,6 +21,8 @@ final class SessionController: ObservableObject {
     @Published private(set) var activeDisplay: UInt32 = 0
     @Published private(set) var apps: [RunningApp] = []
     @Published private(set) var notice: String?
+    /// The last message from the Mac while no picture has arrived; stays on the screen area until a frame comes.
+    @Published private(set) var screenHint: String?
     @Published private(set) var latencyMs: Int?
     @Published private(set) var fps: Double = 0
     @Published private(set) var kbps: Double = 0
@@ -126,7 +128,7 @@ final class SessionController: ObservableObject {
                 let fps = self.meter.fps(now: now), kbps = self.meter.kilobitsPerSecond(now: now)
                 DispatchQueue.main.async {
                     self.lastJPEG = f.jpeg
-                    if let image { self.frame = image }
+                    if let image { self.frame = image; self.screenHint = nil }
                     let size = CGSize(width: Int(f.width), height: Int(f.height))
                     if size != self.frameSize { self.frameSize = size }
                     self.fps = fps
@@ -173,7 +175,9 @@ final class SessionController: ObservableObject {
             macClipboard = text
             UIPasteboard.general.string = text
             show("Copied the Mac's clipboard to your iPhone")
-        case .notice(let text): show(text)
+        case .notice(let text):
+            if frame == nil { screenHint = text }
+            show(text)
         case .pong(let t):
             latencyMs = Int((ProcessInfo.processInfo.systemUptime - t) * 1000)
         default: break

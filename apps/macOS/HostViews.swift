@@ -21,6 +21,7 @@ struct HostMainView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if host.screenStalled || !host.screenPermission { ScreenFixCard() }
                 PairingCard()
                 PhoneAppCard()
                 PermissionsCard()
@@ -182,6 +183,30 @@ struct PermissionsCard: View {
     }
 
     private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
+}
+
+/// Shown when the iPhone can't see this screen: macOS often needs Screen Recording turned on again after Desk updates.
+struct ScreenFixCard: View {
+    @EnvironmentObject var host: HostController
+    @State private var asked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Your iPhone can't see this screen", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.warning)
+            Text(asked
+                 ? "In the window that opened, turn on the switch next to Desk (if Desk isn't listed, click + and choose Desk in Applications). Then click Restart Desk."
+                 : "This often happens after Desk is updated: macOS shows Screen Recording as on, but it no longer applies. Click Fix and macOS will ask again.")
+                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Fix Screen Recording") { asked = true; ScreenStreamer.repairPermission() }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Restart Desk") { MacSetupView.relaunch() }.controlSize(.large)
+            }
+        }
+        .deskCard()
+    }
 }
 
 struct PermissionRow: View {

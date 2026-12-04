@@ -26,6 +26,18 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate {
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
     static func requestPermission() { _ = CGRequestScreenCaptureAccess() }
 
+    /// After Desk is replaced by a new build, macOS can keep showing the Screen Recording switch as on while it no
+    /// longer applies to the new copy. Clearing Desk's entry and asking again makes macOS ask afresh.
+    static func repairPermission() {
+        if let id = Bundle.main.bundleIdentifier {
+            _ = MacSystem.run(["/usr/bin/tccutil", "reset", "ScreenCapture", id])
+        }
+        _ = CGRequestScreenCaptureAccess()
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(u)
+        }
+    }
+
     static func displays() async -> [DisplayInfo] {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return [] }
         return content.displays.enumerated().map { idx, d in

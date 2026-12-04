@@ -20,6 +20,30 @@ struct ScreenView: UIViewRepresentable {
     }
 }
 
+/// Stands in for the Mac's screen until the first picture arrives, so a problem never looks like a black box.
+struct ScreenPlaceholder: View {
+    @ObservedObject var session: SessionController
+
+    var body: some View {
+        if session.frame == nil {
+            VStack(spacing: 12) {
+                if let hint = session.screenHint {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.title).foregroundStyle(.yellow)
+                    Text(hint).font(.body.weight(.medium)).multilineTextAlignment(.center)
+                } else {
+                    ProgressView().controlSize(.large).tint(.white)
+                    Text("Waiting for your Mac's screen…").font(.body.weight(.medium))
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 final class ScreenSurface: UIView, UIScrollViewDelegate {
     weak var session: SessionController?
     var fill = false { didSet { if fill != oldValue { setNeedsLayout() } } }

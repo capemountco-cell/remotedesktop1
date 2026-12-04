@@ -45,6 +45,12 @@ struct MenuBarContent: View {
         Text("Keep awake: \(host.awakeMode.statusText)")
         Text("Desk ID  \(DeskID.format(host.deskID))")
         Text("Pairing code  \(PairCode.format(host.pairCode))")
+        if host.screenStalled || !host.screenPermission {
+            Divider()
+            Text("⚠︎ Your iPhone can't see this screen")
+            Button("Fix Screen Recording…") { ScreenStreamer.repairPermission() }
+            Button("Restart Desk") { MacSetupView.relaunch() }
+        }
         Divider()
         Button("Open Desk") {
             openWindow(id: "main")

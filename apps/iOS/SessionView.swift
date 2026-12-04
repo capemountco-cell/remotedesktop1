@@ -94,7 +94,7 @@ struct SessionView: View {
         let screenHeight = min(geo.size.width * aspect, geo.size.height * (panel == .keyboard ? 0.42 : 0.5))
         return VStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                ScreenView(session: session, fill: fillScreen)
+                ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
                     .frame(height: screenHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 ConnectionBadge(session: session)
@@ -129,7 +129,7 @@ struct SessionView: View {
 
     private func landscapeLayout(_ geo: GeometryProxy) -> some View {
         ZStack(alignment: .bottom) {
-            ScreenView(session: session, fill: fillScreen).ignoresSafeArea()
+            ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }.ignoresSafeArea()
             VStack(spacing: 8) {
                 if showLandscapeTrackpad {
                     TrackpadWell(session: session)

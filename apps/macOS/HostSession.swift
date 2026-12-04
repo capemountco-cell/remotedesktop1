@@ -16,6 +16,8 @@ final class HostSession: ObservableObject, Identifiable {
     @Published private(set) var deviceID = ""
     @Published private(set) var connectedAt: Date?
     @Published private(set) var framesSent = 0
+    /// Connected, but no frame has gone out for a while.
+    @Published private(set) var stalled = false
 
     init(connection: NWConnection, host: HostController) {
         self.link = DeskLink(connection: connection, queue: DispatchQueue(label: "desk.session.link", qos: .userInteractive))
@@ -58,7 +60,10 @@ final class HostSession: ObservableObject, Identifiable {
         streamer.onFrame = { [weak self] frame in
             guard let self else { return }
             self.link.send(.frame(frame))
-            DispatchQueue.main.async { self.framesSent += 1 }
+            DispatchQueue.main.async {
+                self.framesSent += 1
+                if self.stalled { self.stalled = false; self.host?.screenStalled = self.host?.sessions.contains(where: { $0.stalled }) ?? false }
+            }
         }
         streamer.onStop = { [weak self] error in
             self?.link.send(.notice("Screen sharing stopped: \(error?.localizedDescription ?? "unknown reason")"))
@@ -80,8 +85,31 @@ final class HostSession: ObservableObject, Identifiable {
             }
             await startStream(display: active)
             sendApps()
+            await watchForPicture()
         }
     }
+
+    /// If no frame goes out, try once more, then tell both screens what to do instead of showing black.
+    private func watchForPicture() async {
+        try? await Task.sleep(for: .seconds(4))
+        if await MainActor.run(body: { framesSent }) > 0 { return }
+        if ScreenStreamer.hasPermission {
+            await streamer.stop()
+            streamer.resetFlow()
+            await startStream(display: streamer.displayID)
+            try? await Task.sleep(for: .seconds(4))
+            if await MainActor.run(body: { framesSent }) > 0 { return }
+        }
+        let alive = await MainActor.run { () -> Bool in
+            guard let host, host.sessions.contains(where: { $0 === self }) else { return false }
+            stalled = true
+            host.screenStalled = true
+            return true
+        }
+        if alive { link.send(.notice(Self.noPictureHelp)) }
+    }
+
+    static let noPictureHelp = "Your Mac isn't sharing its screen yet. On the Mac, click the Desk icon in the menu bar, then Fix Screen Recording."
 
     private func startStream(display: CGDirectDisplayID) async {
         do {

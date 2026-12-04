@@ -63,6 +63,8 @@ final class HostController: ObservableObject, HostAuthenticator {
     @Published private(set) var activity: [ActivityEntry] = []
     @Published private(set) var screenPermission = ScreenStreamer.hasPermission
     @Published private(set) var accessibilityPermission = InputInjector.isTrusted
+    /// An iPhone is connected but no picture is reaching it (usually Screen Recording that needs fixing).
+    @Published var screenStalled = false
     @Published private(set) var registryStatus = "Not published yet"
     @Published private(set) var pairingLockedUntil: Date?
 
@@ -186,6 +188,7 @@ final class HostController: ObservableObject, HostAuthenticator {
     func sessionEnded(_ session: HostSession) {
         DispatchQueue.main.async {
             self.sessions.removeAll { $0 === session }
+            self.screenStalled = self.sessions.contains(where: { $0.stalled })
             if self.sessions.isEmpty { VirtualDisplayManager.shared.removeAll() }
         }
     }
