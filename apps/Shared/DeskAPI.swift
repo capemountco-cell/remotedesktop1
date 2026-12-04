@@ -17,7 +17,7 @@ public final class DeskAPI {
         public var errorDescription: String? {
             switch code {
             case "not_found": return "No Mac with that Desk ID. Open Desk on the Mac and check the number."
-            case "daily_limit_reached": return "You've reached today's limit for Sam. Try again tomorrow."
+            case "daily_limit_reached": return "You've reached today's limit for Emma. Try again tomorrow."
             case "openai_not_configured": return "The AI service isn't set up on the server yet."
             case "elevenlabs_not_configured": return "Voice isn't set up on the server yet."
             case "desk_id_taken": return "That Desk ID belongs to another Mac."
@@ -101,7 +101,7 @@ public final class DeskAPI {
         public init(role: String, content: String) { self.role = role; self.content = content }
     }
 
-    public func assist(deviceID: String, messages: [ChatTurn], systemInfo: String, screenshotJPEG: Data?) async throws -> AssistResult {
+    public func assist(deviceID: String, messages: [ChatTurn], systemInfo: String, screenshotJPEG: Data?, live: Bool = false) async throws -> AssistResult {
         var body: [String: Any] = [
             "action": "assist",
             "device_id": deviceID,
@@ -109,13 +109,18 @@ public final class DeskAPI {
             "messages": messages.map { ["role": $0.role, "content": $0.content] },
         ]
         if let shot = screenshotJPEG { body["screenshot_jpeg"] = shot.base64EncodedString() }
+        if live { body["live"] = true }
         return try await call(body, as: AssistResponse.self, timeout: 90).result
     }
 
     private struct SpeakResponse: Decodable { let audio_mp3: String }
 
+    /// Emma's voice: ElevenLabs "Hope - Smooth talker".
+    public static let emmaVoice = "WAhoMTNdLdMoq1j3wf3I"
+
     public func speak(deviceID: String, text: String) async throws -> Data {
-        let r = try await call(["action": "speak", "device_id": deviceID, "text": text], as: SpeakResponse.self)
+        let r = try await call(["action": "speak", "device_id": deviceID, "text": text, "voice_id": DeskAPI.emmaVoice],
+                               as: SpeakResponse.self)
         guard let d = Data(base64Encoded: r.audio_mp3) else { throw APIError(code: "bad_audio", status: 200) }
         return d
     }

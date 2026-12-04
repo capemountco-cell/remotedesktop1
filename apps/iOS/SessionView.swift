@@ -351,7 +351,7 @@ struct AppDock: View {
     }
 }
 
-/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, voice typing, keyboard, Sam.
+/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, voice typing, keyboard, Emma.
 struct ShortcutKeys: View {
     @ObservedObject var session: SessionController
     @Binding var panel: SessionView.Panel
@@ -376,7 +376,7 @@ struct ShortcutKeys: View {
                        active: panel == .keyboard) {
                     panel = panel == .keyboard ? .trackpad : .keyboard
                 }
-                KeyCap(symbol: "sparkles", label: "Ask Sam", tint: DeskTheme.geek, action: onGeek)
+                KeyCap(symbol: "sparkles", label: "Ask Emma", tint: DeskTheme.geek, action: onGeek)
             }
             .padding(.horizontal, 10)
         }

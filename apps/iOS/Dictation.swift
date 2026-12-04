@@ -5,7 +5,7 @@ import UIKit
 
 /// Speech to text (Apple Speech framework).
 /// Two ways to use it:
-///  - `toggle(onFinish:)`: one phrase, handed back when you stop (Sam's composer).
+///  - `toggle(onFinish:)`: one phrase, handed back when you stop (Emma's composer).
 ///  - `startTyping(onPhrase:)`: voice typing. Each phrase is handed over as soon as you pause, and listening carries on.
 final class Dictation: ObservableObject {
     enum Problem: Equatable {
@@ -51,6 +51,7 @@ final class Dictation: ObservableObject {
     private var pauseTimer: DispatchWorkItem?
     private var levelStamp = Date.distantPast
     private var failuresInARow = 0
+    private var starting = false
 
     private var onFinish: ((String) -> Void)?
     private var onPhrase: ((String) -> Void)?
@@ -72,7 +73,7 @@ final class Dictation: ObservableObject {
     }
 
     func startTyping(onPhrase: @escaping (String) -> Void) {
-        guard !isListening else { return }
+        guard !isListening && !starting else { return }
         onFinish = nil
         self.onPhrase = onPhrase
         authorizeThenBegin()
@@ -96,6 +97,15 @@ final class Dictation: ObservableObject {
         }
     }
 
+    /// Stops listening and drops whatever was heard but not yet handed over.
+    func cancel() {
+        starting = false
+        guard isListening else { return }
+        tearDown()
+        onPhrase = nil
+        onFinish = nil
+    }
+
     /// Types what's been heard so far now, without waiting for a pause.
     func commitNow() { if continuous { commitPhrase(restart: true) } }
 
@@ -107,6 +117,7 @@ final class Dictation: ObservableObject {
 
     private func authorizeThenBegin() {
         problem = nil
+        starting = true
         SFSpeechRecognizer.requestAuthorization { status in
             DispatchQueue.main.async {
                 guard status == .authorized else { self.fail(.speechDenied); return }
@@ -123,6 +134,8 @@ final class Dictation: ObservableObject {
     // MARK: Audio
 
     private func beginAudio() {
+        guard starting else { return }      // cancelled while asking for permission
+        starting = false
         guard let recognizer, recognizer.isAvailable else { fail(.unavailable); return }
         do {
             let session = AVAudioSession.sharedInstance()
@@ -246,6 +259,7 @@ final class Dictation: ObservableObject {
     }
 
     private func fail(_ p: Problem) {
+        starting = false
         problem = p
         isListening = false
     }

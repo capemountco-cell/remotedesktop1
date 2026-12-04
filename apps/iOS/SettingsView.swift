@@ -34,7 +34,7 @@ struct SessionSettingsView: View {
                         FoldRow(title: "Trackpad & keyboard", summary: inputSummary, symbol: "rectangle.and.hand.point.up.left",
                                 tint: Color(red: 0.37, green: 0.36, blue: 0.90), isOpen: binding(.input)) { inputBody }
                         RowDivider()
-                        FoldRow(title: "Sam, AI tech", summary: geekSummary, symbol: "sparkles", tint: DeskTheme.geek,
+                        FoldRow(title: "Emma, AI tech", summary: geekSummary, symbol: "sparkles", tint: DeskTheme.geek,
                                 isOpen: binding(.geek)) { geekBody }
                         RowDivider()
                         FoldRow(title: "About this Mac", summary: aboutSummary, symbol: "info.circle", tint: Color.gray,
@@ -224,7 +224,7 @@ struct SessionSettingsView: View {
 
     @ViewBuilder private var geekBody: some View {
         SettingToggle(title: "Speak replies", isOn: $voiceReplies)
-        SettingToggle(title: "Let Sam see my screen", isOn: $shareScreen)
+        SettingToggle(title: "Let Emma see my screen", isOn: $shareScreen)
     }
 
     private var aboutSummary: String {

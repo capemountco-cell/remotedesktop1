@@ -105,7 +105,7 @@ struct WelcomeFlow: View {
                 .font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             InfoRow(icon: "clock", text: "Setup takes about 3 minutes. We'll go one step at a time.")
             InfoRow(icon: "lock.shield", text: "Private: your iPhone talks to your Mac directly, encrypted. Only your phone can get in.")
-            InfoRow(icon: "wrench.and.screwdriver", text: "Stuck? Sam, Desk’s AI Mac tech, can find and fix problems for you.")
+            InfoRow(icon: "wrench.and.screwdriver", text: "Stuck? Emma, Desk’s AI Mac tech, can find and fix problems for you.")
         }
     }
 

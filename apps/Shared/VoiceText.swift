@@ -52,3 +52,24 @@ public enum VoiceText {
         return letters.dropFirst().contains(where: \.isUppercase)
     }
 }
+
+/// A spoken answer to "Can I run this?": true for yes, false for no, nil when it's something else to pass on.
+public enum VoiceReply {
+    static let yes = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "allow", "allow it",
+                      "sounds good", "please do", "go for it", "run it", "yes please", "of course", "absolutely"]
+    static let no = ["no", "nope", "nah", "not now", "don't", "do not", "skip", "skip it", "stop", "cancel",
+                     "no thanks", "no thank you", "don't do that", "leave it", "not yet"]
+
+    public static func parse(_ phrase: String) -> Bool? {
+        let words = phrase.lowercased()
+            .replacingOccurrences(of: "’", with: "'")
+            .components(separatedBy: CharacterSet.letters.union(CharacterSet(charactersIn: "'")).inverted)
+            .filter { !$0.isEmpty }
+        guard !words.isEmpty, words.count <= 6 else { return nil }
+        let text = words.joined(separator: " ")
+        func starts(_ list: [String]) -> Bool { list.contains { text == $0 || text.hasPrefix($0 + " ") } }
+        if starts(no) { return false }
+        if starts(yes) { return true }
+        return nil
+    }
+}

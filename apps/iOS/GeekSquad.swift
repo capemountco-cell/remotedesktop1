@@ -48,16 +48,34 @@ final class GeekSquadModel: ObservableObject {
     @Published private(set) var messages: [GeekMessage]
     @Published private(set) var thinking = false
     @Published private(set) var speaking = false
+    /// On a live voice call: every reply is spoken, and the server keeps replies short and speakable.
+    @Published var live = false
+    /// What Emma said last, for the call's captions.
+    @Published private(set) var lastSpoken = ""
     let session: SessionController
     private var systemInfo = ""
     private var autoTurns = 0
     private var player: AVAudioPlayer?
     private let synth = AVSpeechSynthesizer()
+    private let voiceDone = VoiceDoneRelay()
+    private var speechQueue: [String] = []
+    private var speechTask: Task<Void, Never>?
 
     init(session: SessionController) {
         self.session = session
         self.messages = GeekSquadStore.load(session.mac.id)
+        voiceDone.onDone = { [weak self] in Task { @MainActor in self?.playNext() } }
+        synth.delegate = voiceDone
     }
+
+    /// Steps in the latest answer still waiting for the user's OK.
+    var pendingApproval: (messageID: UUID, steps: [StepRun])? {
+        guard let m = messages.last, m.role == .assistant else { return nil }
+        let p = m.steps.filter { $0.status == .pending }
+        return p.isEmpty ? nil : (m.id, p)
+    }
+
+    var busy: Bool { thinking || messages.last?.steps.contains { $0.status == .running } == true }
 
     var canSend: Bool { !thinking && !messages.contains { $0.steps.contains { $0.status == .running } } }
 
@@ -118,7 +136,7 @@ final class GeekSquadModel: ObservableObject {
         do {
             let r = try await DeskAPI.shared.assist(deviceID: DeviceIdentity.id, messages: history(),
                                                     systemInfo: systemInfo.isEmpty ? "Mac not connected right now." : systemInfo,
-                                                    screenshotJPEG: shot)
+                                                    screenshotJPEG: shot, live: live)
             var msg = GeekMessage(role: .assistant, text: r.reply, done: r.done)
             msg.steps = r.steps.map { step in
                 var run = StepRun(step: step)
@@ -127,7 +145,7 @@ final class GeekSquadModel: ObservableObject {
             }
             messages.append(msg)
             persist()
-            if UserDefaults.standard.bool(forKey: Prefs.voiceReplies) { speak(r.spoken.isEmpty ? r.reply : r.spoken) }
+            if live || UserDefaults.standard.bool(forKey: Prefs.voiceReplies) { speak(r.spoken.isEmpty ? r.reply : r.spoken) }
             await runSafeStepsAutomatically(messageID: msg.id)
         } catch {
             messages.append(GeekMessage(role: .error, text: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
@@ -198,41 +216,67 @@ final class GeekSquadModel: ObservableObject {
 
     // MARK: Voice (ElevenLabs via the Desk server, Apple voice as fallback)
 
+    /// Speaks after anything already being said (on a call, replies can arrive back to back).
     func speak(_ text: String) {
-        stopSpeaking()
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        speechQueue.append(t)
+        if !speaking { playNext() }
+    }
+
+    private func playNext() {
+        guard !speechQueue.isEmpty else { speaking = false; return }
+        let text = speechQueue.removeFirst()
         speaking = true
-        Task {
+        lastSpoken = text
+        speechTask = Task {
             do {
                 let audio = try await DeskAPI.shared.speak(deviceID: DeviceIdentity.id, text: text)
+                guard !Task.isCancelled else { return }
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
                 try AVAudioSession.sharedInstance().setActive(true)
                 let p = try AVAudioPlayer(data: audio)
+                p.delegate = voiceDone
                 player = p
-                p.play()
-                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration + 0.2) { [weak self] in self?.speaking = false }
+                if !p.play() { playNext() }
             } catch {
+                guard !Task.isCancelled else { return }
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+                try? AVAudioSession.sharedInstance().setActive(true)
                 let u = AVSpeechUtterance(string: text)
+                u.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
                 u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
                 synth.speak(u)
-                DispatchQueue.main.asyncAfter(deadline: .now() + Double(text.count) / 14) { [weak self] in self?.speaking = false }
             }
         }
     }
 
     func stopSpeaking() {
+        speechQueue.removeAll()
+        speechTask?.cancel()
         player?.stop()
+        player = nil
         synth.stopSpeaking(at: .immediate)
         speaking = false
     }
 }
 
-/// Sam, Desk's AI Mac technician: a chat with a face, compact activity rows for the checks it runs by itself,
+/// Tells the model when a reply has finished playing (ElevenLabs audio or the Apple voice).
+private final class VoiceDoneRelay: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
+    var onDone: (() -> Void)?
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { onDone?() }
+    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) { onDone?() }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { onDone?() }
+}
+
+/// Emma, Desk's AI Mac technician: a chat with a face, compact activity rows for the checks it runs by itself,
 /// and a clear approval card for anything that would change the Mac.
 struct GeekSquadView: View {
     @StateObject private var model: GeekSquadModel
     @StateObject private var dictation = Dictation()
     @State private var draft = ""
     @State private var showAllSuggestions = false
+    @State private var inCall = false
     @FocusState private var focused: Bool
     @AppStorage(Prefs.voiceReplies) private var voiceReplies = true
     @AppStorage(Prefs.shareScreenWithAI) private var shareScreen = true
@@ -272,16 +316,26 @@ struct GeekSquadView: View {
         }
         .background(DeskTheme.background)
         .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $inCall) {
+            EmmaCallView(model: model) { inCall = false }
+        }
+    }
+
+    private func startCall() {
+        focused = false
+        dictation.cancel()
+        model.stopSpeaking()
+        inCall = true
     }
 
     // MARK: Header
 
     private var header: some View {
         HStack(spacing: 10) {
-            SamAvatar(size: 40, online: model.session.isConnected)
+            EmmaAvatar(size: 40, online: model.session.isConnected)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(SamAvatar.name).font(.system(size: 17, weight: .bold))
+                    Text(EmmaAvatar.name).font(.system(size: 17, weight: .bold))
                     Text("AI")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
@@ -294,9 +348,17 @@ struct GeekSquadView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
+            Button(action: startCall) {
+                Image(systemName: "phone.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(DeskTheme.success, in: Circle())
+            }
+            .accessibilityLabel("Call \(EmmaAvatar.name)")
             Menu {
                 Toggle(isOn: $voiceReplies) { Label("Speak replies", systemImage: "speaker.wave.2") }
-                Toggle(isOn: $shareScreen) { Label("Let Sam see my screen", systemImage: "eye") }
+                Toggle(isOn: $shareScreen) { Label("Let Emma see my screen", systemImage: "eye") }
                 Divider()
                 Button(role: .destructive) { model.newChat() } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
             } label: {
@@ -315,14 +377,24 @@ struct GeekSquadView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 8) {
-                SamAvatar(size: 76)
-                Text("Hi, I’m \(SamAvatar.name)").font(.system(size: 24, weight: .heavy))
+                EmmaAvatar(size: 76)
+                Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 24, weight: .heavy))
                 Text(model.session.isConnected
                      ? "Your Mac tech. Tell me what’s wrong with \(model.session.mac.name) and I’ll look into it. I only change things after you say OK."
                      : "Your Mac tech. Connect to your Mac and tell me what’s wrong. I only change things after you say OK.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                Button(action: startCall) {
+                    Label("Talk to \(EmmaAvatar.name) live", systemImage: "phone.fill")
+                        .font(.system(.body, weight: .semibold))
+                        .padding(.horizontal, 22).frame(minHeight: 50)
+                        .background(DeskTheme.success, in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .padding(.top, 6)
+                Text("She talks you through it step by step.")
+                    .font(.footnote).foregroundStyle(DeskTheme.textTertiary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
@@ -364,7 +436,7 @@ struct GeekSquadView: View {
 
     private var composer: some View {
         HStack(spacing: 4) {
-            TextField(dictation.isListening ? (dictation.transcript.isEmpty ? "Listening…" : dictation.transcript) : "Message \(SamAvatar.name)",
+            TextField(dictation.isListening ? (dictation.transcript.isEmpty ? "Listening…" : dictation.transcript) : "Message \(EmmaAvatar.name)",
                       text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .font(.system(size: 16))
@@ -379,7 +451,7 @@ struct GeekSquadView: View {
                     .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel(dictation.isListening ? "Stop talking" : "Talk to \(SamAvatar.name)")
+            .accessibilityLabel(dictation.isListening ? "Stop talking" : "Talk to \(EmmaAvatar.name)")
             Button {
                 model.send(draft)
                 draft = ""
@@ -427,9 +499,9 @@ extension GeekSquadModel {
     /// Beside the typing dots.
     var statusLine: String {
         if let last = messages.last, last.role == .assistant, last.steps.contains(where: { $0.status == .done }) {
-            return "\(SamAvatar.name) is reading the results"
+            return "\(EmmaAvatar.name) is reading the results"
         }
-        return "\(SamAvatar.name) is thinking"
+        return "\(EmmaAvatar.name) is thinking"
     }
 }
 
@@ -444,50 +516,16 @@ private struct CircleIcon: View {
     }
 }
 
-/// Sam's face: a friendly drawn technician with a headset. Drawn, not a photo, so nobody mistakes it for a real person.
-struct SamAvatar: View {
-    static let name = "Sam"
+/// Emma's face. The "AI" label next to her name, and her own answer if asked, make clear she is an AI assistant.
+struct EmmaAvatar: View {
+    static let name = "Emma"
     var size: CGFloat = 36
     var online: Bool? = nil
 
     var body: some View {
-        Canvas { ctx, sz in
-            let s = sz.width / 48
-            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * s, y: y * s, width: w * s, height: h * s) }
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
-            let skin = Color(red: 0.95, green: 0.78, blue: 0.63)
-            let hair = Color(red: 0.17, green: 0.13, blue: 0.25)
-            let gear = Color(red: 0.96, green: 0.96, blue: 0.97)
-            ctx.fill(Path(ellipseIn: r(0, 0, 48, 48)), with: .color(Color(red: 0.37, green: 0.29, blue: 0.86)))
-            var torso = Path()
-            torso.move(to: p(7, 48))
-            torso.addCurve(to: p(41, 48), control1: p(8.5, 37), control2: p(39.5, 37))
-            torso.closeSubpath()
-            ctx.fill(torso, with: .color(Color(red: 0.18, green: 0.48, blue: 0.96)))
-            ctx.fill(Path(roundedRect: r(20.5, 29, 7, 6), cornerRadius: 2 * s), with: .color(Color(red: 0.91, green: 0.73, blue: 0.56)))
-            ctx.fill(Path(ellipseIn: r(14, 11.5, 20, 20)), with: .color(skin))
-            var top = Path()
-            top.move(to: p(13.6, 20.5))
-            top.addCurve(to: p(34.4, 20.5), control1: p(14, 13), control2: p(34, 13))
-            top.addCurve(to: p(13.6, 20.5), control1: p(29, 14.5), control2: p(19, 14.5))
-            ctx.fill(top, with: .color(hair))
-            ctx.fill(Path(ellipseIn: r(19.1, 21.3, 2.4, 2.4)), with: .color(hair))
-            ctx.fill(Path(ellipseIn: r(26.5, 21.3, 2.4, 2.4)), with: .color(hair))
-            var smile = Path()
-            smile.move(to: p(20.8, 26.4))
-            smile.addQuadCurve(to: p(27.2, 26.4), control: p(24, 28.8))
-            ctx.stroke(smile, with: .color(Color(red: 0.6, green: 0.36, blue: 0.24)), style: StrokeStyle(lineWidth: 1.4 * s, lineCap: .round))
-            var band = Path()
-            band.addArc(center: p(24, 22), radius: 11.5 * s, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-            ctx.stroke(band, with: .color(gear), lineWidth: 2.2 * s)
-            ctx.fill(Path(roundedRect: r(10.6, 20.5, 4, 7), cornerRadius: 2 * s), with: .color(gear))
-            ctx.fill(Path(roundedRect: r(33.4, 20.5, 4, 7), cornerRadius: 2 * s), with: .color(gear))
-            var boom = Path()
-            boom.move(to: p(35.4, 27.5))
-            boom.addQuadCurve(to: p(29.4, 32.1), control: p(35.4, 32.1))
-            ctx.stroke(boom, with: .color(gear), style: StrokeStyle(lineWidth: 1.6 * s, lineCap: .round))
-            ctx.fill(Path(ellipseIn: r(27.6, 30.7, 2.8, 2.8)), with: .color(gear))
-        }
+        Image("Emma")
+            .resizable()
+            .scaledToFill()
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
@@ -501,12 +539,12 @@ struct SamAvatar: View {
     }
 }
 
-/// Sam typing: three pulsing dots and what Sam is doing.
+/// Emma typing: three pulsing dots and what Emma is doing.
 private struct TypingRow: View {
     let text: String
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            SamAvatar(size: 28)
+            EmmaAvatar(size: 28)
             VStack(alignment: .leading, spacing: 4) {
                 TimelineView(.animation(minimumInterval: 0.2)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate
@@ -556,7 +594,7 @@ private struct MessageView: View {
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    if showAvatar || message.steps.isEmpty { SamAvatar(size: 28) } else { Color.clear.frame(width: 28, height: 1) }
+                    if showAvatar || message.steps.isEmpty { EmmaAvatar(size: 28) } else { Color.clear.frame(width: 28, height: 1) }
                     Text(message.text)
                         .font(.system(size: 16))
                         .lineSpacing(2)
@@ -593,7 +631,7 @@ private struct MessageView: View {
                 }
                 .padding(.leading, 36)
                 if message.done {
-                    Label("\(SamAvatar.name) wrapped this one up", systemImage: "checkmark.seal.fill")
+                    Label("\(EmmaAvatar.name) wrapped this one up", systemImage: "checkmark.seal.fill")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.success)
                         .padding(.leading, 36)
                 }
@@ -606,7 +644,7 @@ private struct MessageView: View {
     }
 }
 
-/// A check Sam ran (or is running, or that was skipped): one line, tap to see what the Mac said.
+/// A check Emma ran (or is running, or that was skipped): one line, tap to see what the Mac said.
 private struct ActivityRow: View {
     let run: StepRun
     let onRun: () -> Void
@@ -709,7 +747,7 @@ private struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(SamAvatar.name) would like to")
+                Text("\(EmmaAvatar.name) would like to")
                     .font(.system(size: 12, weight: .semibold)).textCase(.uppercase)
                     .foregroundStyle(high ? DeskTheme.danger : Color(red: 0.79, green: 0.76, blue: 1))
                 Text(run.step.purpose)

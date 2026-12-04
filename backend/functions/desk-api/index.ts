@@ -169,7 +169,7 @@ const ASSIST_SCHEMA = {
   },
 };
 
-const ASSIST_SYSTEM = `You are Sam, Desk's AI Mac technician, working side by side with the user like a calm, friendly senior tech.
+const ASSIST_SYSTEM = `You are Emma, Desk's AI Mac technician, working side by side with the user like a calm, friendly senior tech.
 You are an AI: if the user asks whether you are a person, say plainly that you are an AI assistant.
 The user controls their Mac from an iPhone with the Desk remote desktop app. You can ask the app to run shell
 commands on that Mac; the user approves each one, and the output comes back to you in the next message.
@@ -194,6 +194,15 @@ Rules:
 - Step purposes are short plain-English actions starting with a verb ("Check for updates", "Install macOS 26.7.3").
 - Set done=true when the issue is solved or needs hands-on/hardware help, and say what to do next.`;
 
+const LIVE_SYSTEM = `You are on a live voice call with the user. "spoken" is read aloud in your voice, so make it sound like
+natural speech: one or two short sentences, contractions, no lists, no symbols, no file paths or commands read out.
+Walk them through one thing at a time and end with what happens next or a quick question.
+read_only checks run right away without asking, so for those just say what you're looking at ("Let me take a quick look
+at your memory and disk."). Only for changes (low, medium or high risk) say in plain words what you'd like to do and ask
+them to say yes or tap Allow.
+When you need them to click something on the Mac, describe exactly where, then wait for them to say they've done it.
+"reply" is shown as a caption: keep it close to what you say.`;
+
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 async function assist(b: Record<string, unknown>) {
@@ -216,6 +225,7 @@ async function assist(b: Record<string, unknown>) {
   const system = String(b.system_info ?? "").slice(0, 6000);
   const messages: unknown[] = [
     { role: "system", content: ASSIST_SYSTEM },
+    ...(b.live === true ? [{ role: "system", content: LIVE_SYSTEM }] : []),
     { role: "system", content: `Current Mac snapshot (collected by Desk on the Mac):\n${system || "unavailable"}` },
     ...history,
   ];
@@ -275,6 +285,8 @@ export function guardStep(s: Record<string, unknown>) {
 
 // ---------- Voice (ElevenLabs) ----------
 
+const FALLBACK_VOICE = "EXAVITQu4vr4xnSDxMaL"; // Sarah, a built-in ElevenLabs voice that works on every plan
+
 async function speak(b: Record<string, unknown>) {
   const key = elevenKey();
   if (!key) return json({ error: "elevenlabs_not_configured" }, 503);
@@ -285,20 +297,29 @@ async function speak(b: Record<string, unknown>) {
   if (!text) return json({ error: "no_text" }, 400);
   const voice = /^[A-Za-z0-9]{10,40}$/.test(String(b.voice_id ?? ""))
     ? String(b.voice_id)
-    : (Deno.env.get("DESK_ELEVENLABS_VOICE") ?? "JBFqnCBsd6RMkjVDRZzb");
-  const r = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`,
-    {
+    : (Deno.env.get("DESK_ELEVENLABS_VOICE") ?? "WAhoMTNdLdMoq1j3wf3I"); // Hope - Smooth talker
+  const tts = (v: string) =>
+    fetch(`https://api.elevenlabs.io/v1/text-to-speech/${v}?output_format=mp3_44100_64`, {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
-    },
-  );
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_flash_v2_5",
+        voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true },
+      }),
+    });
+  let r = await tts(voice);
+  let fallback = false;
+  // Library voices (like Hope) need a paid ElevenLabs plan; on a free plan use a built-in voice instead of going silent.
+  if (r.status === 402 && voice !== FALLBACK_VOICE) {
+    r = await tts(FALLBACK_VOICE);
+    fallback = true;
+  }
   if (!r.ok) return json({ error: "elevenlabs_failed", status: r.status, detail: (await r.text()).slice(0, 200) }, 502);
   const buf = new Uint8Array(await r.arrayBuffer());
   let bin = "";
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return json({ audio_mp3: btoa(bin) });
+  return json({ audio_mp3: btoa(bin), voice_fallback: fallback });
 }
 
 

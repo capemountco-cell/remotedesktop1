@@ -344,3 +344,23 @@ final class VoiceTextTests: XCTestCase {
         XCTAssertNil(VoiceText.action(for: "   "))
     }
 }
+
+final class VoiceReplyTests: XCTestCase {
+    func testYes() {
+        XCTAssertEqual(VoiceReply.parse("Yes."), true)
+        XCTAssertEqual(VoiceReply.parse("Okay, go ahead"), true)
+        XCTAssertEqual(VoiceReply.parse("Sure, do it"), true)
+    }
+
+    func testNo() {
+        XCTAssertEqual(VoiceReply.parse("No"), false)
+        XCTAssertEqual(VoiceReply.parse("Don’t do that"), false)
+        XCTAssertEqual(VoiceReply.parse("Not now, thanks"), false)
+    }
+
+    func testOtherQuestionsPassThrough() {
+        XCTAssertNil(VoiceReply.parse("What does that command do?"))
+        XCTAssertNil(VoiceReply.parse("Yes but first tell me how long it will take to finish"))
+        XCTAssertNil(VoiceReply.parse(""))
+    }
+}
