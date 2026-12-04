@@ -240,10 +240,13 @@ final class SessionController: ObservableObject {
 
     /// Orientation the iPhone-sized display is shaped for. Rotating the phone reshapes it (like Screens' auto-resize).
     private(set) var phoneDisplayLandscape = true
+    /// Points the Mac screen gets in the portrait session screen; the iPhone-sized display is made exactly this shape.
+    var portraitScreenArea: CGSize = .zero
     private var resizeWork: DispatchWorkItem?
 
     func setPhoneDisplay(_ on: Bool) {
-        let size = PhoneDisplayMath.size(nativePortrait: UIScreen.main.nativeBounds.size, landscape: phoneDisplayLandscape)
+        let size = PhoneDisplayMath.size(nativePortrait: UIScreen.main.nativeBounds.size, landscape: phoneDisplayLandscape,
+                                         portraitArea: portraitScreenArea, scale: UIScreen.main.scale)
         send(.virtualDisplay(enabled: on, width: size.width, height: size.height))
     }
 

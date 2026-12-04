@@ -101,6 +101,8 @@ struct SessionView: View {
         case (_, .touch): bottom = 64             // just the Touch / Trackpad switch
         }
         let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - bottom - 12))
+        // The most room the screen gets (touch mode): the iPhone-sized display is made this exact shape.
+        let touchArea = CGSize(width: geo.size.width - 12, height: geo.size.height - chrome - 64 - 12)
         return VStack(spacing: 0) {
             SessionTopBar(session: session, onDone: close, onMore: { showSettings = true })
             ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
@@ -122,6 +124,8 @@ struct SessionView: View {
             .padding(.top, 4)
             .padding(.bottom, 6)
         }
+        .onAppear { session.portraitScreenArea = touchArea }
+        .onChange(of: touchArea) { _, a in session.portraitScreenArea = a }
     }
 
     private var inputMode: InputMode { InputMode(rawValue: inputModeRaw) ?? .touch }

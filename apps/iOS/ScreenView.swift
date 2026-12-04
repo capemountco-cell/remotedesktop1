@@ -109,6 +109,11 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         scroll.contentSize = base
         scroll.zoomScale = z
         centerImage()
+        // Not zoomed in: keep the picture centred. Without this a change of picture size (such as switching to the
+        // iPhone-sized display) left the old scroll position behind and the picture sat off to one side.
+        if scroll.zoomScale <= scroll.minimumZoomScale + 0.01 {
+            scroll.contentOffset = CGPoint(x: -scroll.contentInset.left, y: -scroll.contentInset.top)
+        }
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }

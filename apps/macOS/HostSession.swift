@@ -234,6 +234,8 @@ final class HostSession: ObservableObject, Identifiable {
                     try? await self.streamer.switchDisplay(id)
                     self.injector.displayID = self.streamer.displayID
                     self.sendDisplays()
+                    // A new display starts empty: bring the window you were using onto it, sized to fill it.
+                    await MainActor.run { MacSystem.moveFrontWindow(to: id) }
                 }
             }
         } else if let id = virtualDisplayID {

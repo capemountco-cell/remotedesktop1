@@ -200,6 +200,26 @@ enum MacSystem {
         return true
     }
 
+    /// Moves the front app's focused window onto a display and sizes it to fill it (needs Accessibility).
+    static func moveFrontWindow(to display: CGDirectDisplayID) {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let window = value else { return }
+        let win = window as! AXUIElement
+        // Leave room for the menu bar at the top of the display.
+        let bounds = CGDisplayBounds(display)
+        let top: CGFloat = 25
+        var origin = CGPoint(x: bounds.minX, y: bounds.minY + top)
+        var size = CGSize(width: bounds.width, height: bounds.height - top)
+        if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, p) }
+        if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, s) }
+        // Position again once resized, in case the move was clamped while the window was still large.
+        if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, p) }
+    }
+
     private static var iconCache: [String: Data] = [:]
 
     static func runningApp(_ app: NSRunningApplication, frontmost: String?) -> RunningApp {

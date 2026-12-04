@@ -73,7 +73,9 @@ final class BillingTests: XCTestCase {
         let l = PhoneDisplayMath.size(nativePortrait: phone, landscape: true)
         XCTAssertEqual(l.width, 2556); XCTAssertEqual(l.height, 1178)
         let p = PhoneDisplayMath.size(nativePortrait: phone, landscape: false)
-        XCTAssertEqual(p.width, 1178); XCTAssertEqual(p.height, 1278)
+        XCTAssertEqual(p.width, 1178); XCTAssertEqual(p.height, 1840)
+        let fitted = PhoneDisplayMath.size(nativePortrait: phone, landscape: false, portraitArea: CGSize(width: 381, height: 606), scale: 3)
+        XCTAssertEqual(fitted.width, 1142); XCTAssertEqual(fitted.height, 1818)
         XCTAssertGreaterThanOrEqual(PhoneDisplayMath.size(nativePortrait: CGSize(width: 100, height: 200), landscape: false).height, 640)
     }
 }
