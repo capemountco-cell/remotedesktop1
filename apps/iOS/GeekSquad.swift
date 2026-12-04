@@ -369,9 +369,7 @@ struct GeekSquadView: View {
             VStack(spacing: 6) {
                 EmmaPortrait(size: 104).padding(.bottom, 8)
                 Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 22, weight: .semibold))
-                Text(model.session.isConnected
-                     ? "I can look into problems with \(model.session.mac.name). Nothing changes until you say OK."
-                     : "Connect to your Mac and I’ll look into what’s wrong. Nothing changes until you say OK.")
+                Text("Meet your personal Mac expert. From everyday hiccups to unexpected issues, she’ll find out what’s wrong and only make changes with your permission.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
