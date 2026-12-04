@@ -57,6 +57,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-desk-purple: var(--desk-purple);
+  --color-desk-orange: var(--desk-orange);
+  --color-desk-teal: var(--desk-teal);
+  --color-desk-blue: var(--desk-blue);
+  --color-desk-ink: var(--desk-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -74,7 +79,12 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
+  --desk-purple: oklch(0.58 0.24 285);
+  --desk-orange: oklch(0.65 0.21 38);
+  --desk-teal: oklch(0.55 0.09 195);
+  --desk-blue: oklch(0.62 0.2 255);
+  --desk-ink: oklch(0.16 0.006 286);
+  --background: oklch(0.972 0.002 286);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.129 0.042 264.695);
