@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Live session. Portrait: Mac screen on top, toolbar, then trackpad or keyboard (the reference layout).
-/// Landscape: the screen fills the phone with a floating toolbar; tap the screen to click.
+/// Live session. Portrait: top bar, the Mac screen, app dock, shortcut keys, then Touch / Trackpad or the keyboard.
+/// Landscape: the screen fills the phone with a floating bar; tap the screen to click.
 struct SessionView: View {
     @ObservedObject var session: SessionController
     let onClose: () -> Void
@@ -89,44 +89,46 @@ struct SessionView: View {
 
     // MARK: Layouts
 
+    /// Portrait, as in the regular-iPhone design: top bar, the Mac screen as large as it fits,
+    /// the app dock, shortcut keys, then Touch / Trackpad (or the Mac keyboard).
     private func portraitLayout(_ geo: GeometryProxy) -> some View {
         let aspect = session.frameSize.height / max(session.frameSize.width, 1)
-        let screenHeight = min(geo.size.width * aspect, geo.size.height * (panel == .keyboard ? 0.42 : 0.5))
+        let chrome: CGFloat = 52 + 58 + 52          // top bar, dock, shortcut keys
+        let bottom: CGFloat
+        switch (panel, inputMode) {
+        case (.keyboard, _): bottom = max(250, geo.size.height * 0.36)
+        case (_, .trackpad): bottom = max(220, geo.size.height * 0.34)
+        case (_, .touch): bottom = 64             // just the Touch / Trackpad switch
+        }
+        let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - bottom - 12))
         return VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
-                    .frame(height: screenHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                ConnectionBadge(session: session)
-                    .padding(8)
-            }
-            .padding(.horizontal, 6)
-            .padding(.top, 4)
-
-            SessionToolbar(session: session, panel: $panel, dictation: dictation,
-                           onSettings: { showSettings = true }, onGeek: { showGeek = true },
-                           onDisplays: { showDisplays = true })
-                .padding(.vertical, 8)
-
+            SessionTopBar(session: session, onDone: close, onMore: { showSettings = true })
+            ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
+                .frame(height: screenHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 6)
+                .padding(.top, 2)
+            AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
+            ShortcutKeys(session: session, panel: $panel, dictation: dictation, onGeek: { showGeek = true })
             Group {
-                switch panel {
-                case .trackpad:
-                    TrackpadWell(session: session)
-                case .keyboard:
-                    MacKeyboardView(session: session)
-                        .padding(.horizontal, 6)
+                if panel == .keyboard {
+                    MacKeyboardView(session: session).padding(.horizontal, 6)
+                } else {
+                    InputArea(session: session, mode: $inputModeRaw)
                 }
             }
+            .frame(maxHeight: .infinity)
             .padding(.horizontal, 8)
-
-            BottomBar(session: session, panel: $panel, dictation: dictation, onGeek: { showGeek = true })
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
         }
     }
 
+    private var inputMode: InputMode { InputMode(rawValue: inputModeRaw) ?? .touch }
+    @AppStorage("session.inputMode") private var inputModeRaw = InputMode.touch.rawValue
     @State private var showLandscapeTrackpad = false
 
+    /// Landscape: the Mac edge to edge, with Done, the dock and trackpad / keyboard along the bottom.
     private func landscapeLayout(_ geo: GeometryProxy) -> some View {
         ZStack(alignment: .bottom) {
             ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }.ignoresSafeArea()
@@ -144,12 +146,20 @@ struct SessionView: View {
                         .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 40)
                 }
-                HStack(spacing: 8) {
-                    SessionToolbar(session: session, panel: $panel, dictation: dictation,
-                                   onSettings: { showSettings = true }, onGeek: { showGeek = true },
-                                   onDisplays: { showDisplays = true })
+                HStack(spacing: 6) {
+                    Button(action: close) {
+                        Text("Done").font(.subheadline.weight(.semibold)).padding(.horizontal, 14)
+                            .frame(minHeight: DeskTheme.minTouch)
+                            .background(DeskTheme.panel, in: Capsule())
+                    }
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
                     ToolbarIcon(symbol: "hand.point.up.left", label: "Trackpad", active: showLandscapeTrackpad) {
                         showLandscapeTrackpad.toggle()
+                    }
+                    ToolbarIcon(symbol: panel == .keyboard ? "keyboard.chevron.compact.down" : "keyboard", label: "Keyboard",
+                                active: panel == .keyboard) {
+                        panel = panel == .keyboard ? .trackpad : .keyboard
                     }
                 }
                 .padding(6)
@@ -160,6 +170,88 @@ struct SessionView: View {
             ConnectionBadge(session: session)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(10)
+        }
+    }
+}
+
+enum InputMode: String { case touch, trackpad }
+
+/// Done · Mac name with live latency · iPhone-sized screen · more.
+struct SessionTopBar: View {
+    @ObservedObject var session: SessionController
+    let onDone: () -> Void
+    let onMore: () -> Void
+    @AppStorage(Prefs.phoneDisplay) private var phoneDisplay = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onDone) {
+                Text("Done").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14).frame(minHeight: DeskTheme.minTouch)
+                    .background(DeskTheme.panel, in: Capsule())
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 6) {
+                Circle().fill(dotColor).frame(width: 8, height: 8)
+                Text(session.mac.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if let ms = session.latencyMs {
+                    Text("\(ms) ms").font(.caption).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(DeskTheme.panel, in: Capsule())
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button {
+                phoneDisplay.toggle()
+                session.setPhoneDisplay(phoneDisplay)
+            } label: {
+                Image(systemName: "iphone").font(.system(.callout, weight: .medium))
+                    .foregroundStyle(phoneDisplay ? DeskTheme.accent : DeskTheme.textPrimary)
+                    .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
+                    .background(phoneDisplay ? DeskTheme.accent.opacity(0.18) : DeskTheme.panel, in: Circle())
+            }
+            .accessibilityLabel(phoneDisplay ? "Use the Mac's own screen" : "Fit the Mac screen to this iPhone")
+            Button(action: onMore) {
+                Image(systemName: "ellipsis").font(.system(.callout, weight: .semibold))
+                    .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
+                    .background(DeskTheme.panel, in: Circle())
+            }
+            .accessibilityLabel("Session settings")
+        }
+        .foregroundStyle(DeskTheme.textPrimary)
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+    }
+
+    private var dotColor: Color {
+        guard let ms = session.latencyMs else { return DeskTheme.textSecondary }
+        return ms < 60 ? DeskTheme.success : ms < 150 ? DeskTheme.warning : DeskTheme.danger
+    }
+}
+
+/// Touch the screen / Trackpad switch, with the trackpad under it when chosen (or when there's room for it).
+struct InputArea: View {
+    let session: SessionController
+    @Binding var mode: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Picker("Input", selection: $mode) {
+                Text("Touch the screen").tag(InputMode.touch.rawValue)
+                Text("Trackpad").tag(InputMode.trackpad.rawValue)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            GeometryReader { g in
+                if mode == InputMode.trackpad.rawValue || g.size.height > 110 {
+                    TrackpadWell(session: session)
+                } else {
+                    Text("Tap anything on the screen above. Pinch to zoom.")
+                        .font(.footnote).foregroundStyle(DeskTheme.textTertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
     }
 }
@@ -222,66 +314,106 @@ struct ConnectionBadge: View {
     }
 }
 
-/// Row under the screen: settings, display, the Mac apps in use (newest on the left, the Mac sends changes as they happen), then shortcut keys.
-struct SessionToolbar: View {
+/// The Mac apps in use (newest on the left; the Mac sends changes as they happen), after Settings and Displays.
+struct AppDock: View {
     @ObservedObject var session: SessionController
-    @Binding var panel: SessionView.Panel
-    @ObservedObject var dictation: Dictation
     let onSettings: () -> Void
-    let onGeek: () -> Void
     let onDisplays: () -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ToolbarIcon(symbol: "gearshape.fill", label: "Settings", action: onSettings)
-                    .id("dock-start")
-                ToolbarIcon(symbol: "display", label: "Displays", action: onDisplays)
-                ForEach(session.apps.prefix(16)) { app in
-                    Button { session.send(.launchApp(bundleID: app.bundleID)) } label: {
-                        Group {
-                            if let png = app.iconPNG, let img = UIImage(data: png) {
-                                Image(uiImage: img).resizable().interpolation(.high)
-                            } else {
-                                Image(systemName: "app.fill").resizable().foregroundStyle(DeskTheme.textSecondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ToolbarIcon(symbol: "gearshape.fill", label: "Settings", action: onSettings)
+                        .id("dock-start")
+                    ToolbarIcon(symbol: "display", label: "Displays", action: onDisplays)
+                    ForEach(session.apps.prefix(16)) { app in
+                        Button { session.send(.launchApp(bundleID: app.bundleID)) } label: {
+                            VStack(spacing: 4) {
+                                Group {
+                                    if let png = app.iconPNG, let img = UIImage(data: png) {
+                                        Image(uiImage: img).resizable().interpolation(.high)
+                                    } else {
+                                        Image(systemName: "app.fill").resizable().foregroundStyle(DeskTheme.textSecondary)
+                                    }
+                                }
+                                .frame(width: 30, height: 30)
+                                Circle().fill(app.isActive ? Color.white.opacity(0.8) : .clear).frame(width: 4, height: 4)
                             }
+                            .frame(width: 44, height: 52)
+                            .contentShape(Rectangle())
                         }
-                        .frame(width: 26, height: 26)
-                        .overlay(alignment: .bottom) {
-                            if app.isActive { Circle().fill(Color.white.opacity(0.8)).frame(width: 3, height: 3).offset(y: 5) }
-                        }
-                        .frame(width: 44, height: DeskTheme.minTouch)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { UIImpactFeedbackGenerator(style: .light).impactOccurred() })
+                        .accessibilityLabel("Switch to \(app.name)")
                     }
-                    .buttonStyle(.plain)
-                    .simultaneousGesture(TapGesture().onEnded { UIImpactFeedbackGenerator(style: .light).impactOccurred() })
-                    .accessibilityLabel("Switch to \(app.name)")
                 }
-                Divider().frame(height: 22).overlay(DeskTheme.hairline)
-                TextKey(text: "esc", label: "Escape") { session.keyTap(MacKey.escape) }
-                ToolbarIcon(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
-                TextKey(text: "⌘C", label: "Copy") { session.keyTap(MacKey.c, [.command]) }
-                TextKey(text: "⌘V", label: "Paste") { session.keyTap(MacKey.v, [.command]) }
-                TextKey(text: "⌘Z", label: "Undo") { session.keyTap(MacKey.z, [.command]) }
-                TextKey(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
-                ToolbarIcon(symbol: dictation.isListening ? "mic.fill" : "mic", label: "Dictate",
-                            active: dictation.isListening) {
+                .padding(.horizontal, 8)
+            }
+            // A newly opened Mac app appears at the left end: bring the row back so it's in view.
+            .onChange(of: session.apps.map(\.id)) { old, new in
+                if Set(new) != Set(old) { withAnimation(.snappy) { proxy.scrollTo("dock-start", anchor: .leading) } }
+            }
+        }
+        .frame(height: 58)
+    }
+}
+
+/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, dictation, keyboard, Geek Squad.
+struct ShortcutKeys: View {
+    @ObservedObject var session: SessionController
+    @Binding var panel: SessionView.Panel
+    @ObservedObject var dictation: Dictation
+    let onGeek: () -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                KeyCap(text: "esc", label: "Escape") { session.keyTap(MacKey.escape) }
+                KeyCap(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
+                KeyCap(text: "⌘C", label: "Copy") { session.keyTap(MacKey.c, [.command]) }
+                KeyCap(text: "⌘V", label: "Paste") { session.keyTap(MacKey.v, [.command]) }
+                KeyCap(text: "⌘Z", label: "Undo") { session.keyTap(MacKey.z, [.command]) }
+                KeyCap(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
+                KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
+                KeyCap(symbol: "doc.on.clipboard", label: "Send clipboard to Mac") { session.sendClipboard() }
+                KeyCap(symbol: dictation.isListening ? "waveform" : "mic", label: dictation.isListening ? "Stop dictation" : "Dictate",
+                       active: dictation.isListening) {
                     dictation.toggle { text in session.send(.typeText(text)) }
                 }
-                ToolbarIcon(symbol: panel == .keyboard ? "keyboard.chevron.compact.down" : "keyboard", label: "Keyboard",
-                            active: panel == .keyboard) {
+                KeyCap(symbol: panel == .keyboard ? "keyboard.chevron.compact.down" : "keyboard", label: "Keyboard",
+                       active: panel == .keyboard) {
                     panel = panel == .keyboard ? .trackpad : .keyboard
                 }
-                ToolbarIcon(symbol: "sparkles", label: "Geek Squad", tint: DeskTheme.geek, action: onGeek)
+                KeyCap(symbol: "sparkles", label: "Geek Squad", tint: DeskTheme.geek, action: onGeek)
             }
             .padding(.horizontal, 10)
         }
-        // A newly opened Mac app appears at the left end: bring the row back so it's in view.
-        .onChange(of: session.apps.map(\.id)) { old, new in
-            if Set(new) != Set(old) { withAnimation(.snappy) { proxy.scrollTo("dock-start", anchor: .leading) } }
+        .frame(height: 52)
+    }
+}
+
+struct KeyCap: View {
+    var text: String? = nil
+    var symbol: String? = nil
+    let label: String
+    var active = false
+    var tint: Color = DeskTheme.textPrimary
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let symbol { Image(systemName: symbol).font(.system(.callout, weight: .medium)) }
+                else { Text(text ?? "").font(.system(.footnote, design: .rounded, weight: .semibold)) }
+            }
+            .foregroundStyle(active ? DeskTheme.accent : tint)
+            .padding(.horizontal, 8)
+            .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
+            .background(active ? DeskTheme.accent.opacity(0.18) : DeskTheme.panel,
+                        in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
         }
-        }
+        .accessibilityLabel(label)
     }
 }
 
@@ -316,45 +448,6 @@ struct TextKey: View {
                 .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
         }
         .accessibilityLabel(label)
-    }
-}
-
-/// Bottom row from the reference: quick actions left, big blue mic center, return/⌘ right.
-struct BottomBar: View {
-    @ObservedObject var session: SessionController
-    @Binding var panel: SessionView.Panel
-    @ObservedObject var dictation: Dictation
-    let onGeek: () -> Void
-
-    var body: some View {
-        HStack {
-            HStack(spacing: 2) {
-                ToolbarIcon(symbol: panel == .keyboard ? "hand.point.up.left" : "keyboard", label: panel == .keyboard ? "Trackpad" : "Keyboard") {
-                    panel = panel == .keyboard ? .trackpad : .keyboard
-                }
-                ToolbarIcon(symbol: "doc.on.clipboard", label: "Send clipboard to Mac") { session.sendClipboard() }
-                ToolbarIcon(symbol: "sparkles", label: "Geek Squad", tint: DeskTheme.geek, action: onGeek)
-            }
-            .background(DeskTheme.panelRaised, in: Capsule())
-            Spacer()
-            Button {
-                dictation.toggle { text in session.send(.typeText(text)) }
-            } label: {
-                Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(.title3, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 54, height: 54)
-                    .background(dictation.isListening ? DeskTheme.danger : DeskTheme.accent, in: Circle())
-                    .shadow(color: DeskTheme.accent.opacity(0.45), radius: 10, y: 3)
-            }
-            .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate text to the Mac")
-            Spacer()
-            HStack(spacing: 2) {
-                ToolbarIcon(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
-                ToolbarIcon(symbol: "command", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
-            }
-            .background(DeskTheme.panelRaised, in: Capsule())
-        }
     }
 }
 
