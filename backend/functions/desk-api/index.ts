@@ -486,7 +486,7 @@ async function entitlement(b: Record<string, unknown>) {
   if (!a) return json({ error: "unauthorized" }, 401);
   const fresh = b.fresh === true;
   const stale = !a.checked_at || Date.now() - Date.parse(a.checked_at) > (fresh ? 0 : 5 * 60_000);
-  if (stale) {
+  if (stale && billingEnabled()) {
     try { a = await syncFromStripe(a); } catch (e) { console.error("stripe sync failed", e); }
   }
   return json({ entitlement: entitlementOf(a), pricing: await pricing() });

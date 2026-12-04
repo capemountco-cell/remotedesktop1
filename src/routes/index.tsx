@@ -3,6 +3,9 @@ import { useState } from "react";
 import {
   Apple,
   ArrowDownToLine,
+  Check,
+  Infinity as InfinityIcon,
+  Tag,
   Globe,
   Keyboard,
   Laptop,
@@ -23,6 +26,20 @@ const DOWNLOADS =
   "https://qxicmbqqyedtggaowvrr.supabase.co/storage/v1/object/public/desk-downloads";
 const IPA_URL = `${DOWNLOADS}/Desk.ipa`;
 const DMG_URL = `${DOWNLOADS}/Desk.dmg`;
+
+// Black Friday: 50% off subscriptions (not the 24-hour pass), applied automatically at checkout.
+const PROMO = {
+  label: "Black Friday",
+  percent: 50,
+  endsAt: new Date("2026-12-08T07:59:59Z"),
+  endsText: "December 7",
+};
+const promoActive = () => Date.now() < PROMO.endsAt.getTime();
+const sale = (cents: number) => Math.round((cents * (100 - PROMO.percent)) / 100);
+const money = (cents: number) =>
+  cents % 100 === 0
+    ? `$${cents / 100}`
+    : `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -47,12 +64,14 @@ export const Route = createFileRoute("/")({
 function Index() {
   return (
     <div className="min-h-screen bg-background text-desk-ink antialiased">
+      <PromoBanner />
       <Nav />
       <main>
         <Hero />
         <Features />
         <Steps />
         <GeekSquad />
+        <Pricing />
         <Download />
         <Faq />
       </main>
@@ -82,6 +101,7 @@ function Nav() {
     ["Features", "#features"],
     ["How it works", "#how"],
     ["Geek Squad", "#geek-squad"],
+    ["Pricing", "#pricing"],
     ["Download", "#download"],
     ["FAQ", "#faq"],
   ];
@@ -489,6 +509,135 @@ function Download() {
   );
 }
 
+function PromoBanner() {
+  const [hidden, setHidden] = useState(false);
+  if (hidden || !promoActive()) return null;
+  return (
+    <div className="relative bg-desk-orange text-white">
+      <a
+        href="#pricing"
+        className="mx-auto flex min-h-11 max-w-6xl items-center justify-center gap-2 px-12 py-2.5 text-center text-[15px] font-semibold"
+      >
+        <Tag className="h-4 w-4 shrink-0" aria-hidden />
+        <span>
+          {PROMO.label}: {PROMO.percent}% off Desk Unlimited, monthly and yearly. No code needed.
+          Ends {PROMO.endsText}.
+        </span>
+        <span className="hidden underline underline-offset-4 sm:inline">See prices</span>
+      </a>
+      <button
+        onClick={() => setHidden(true)}
+        aria-label="Hide sale banner"
+        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function Pricing() {
+  const onSale = promoActive();
+  const plans = [
+    {
+      name: "Yearly",
+      cents: 2999,
+      unit: "year",
+      sub: true,
+      badge: "Most popular",
+      note: "4 days free, then billed yearly. Save 50% vs monthly.",
+    },
+    {
+      name: "Monthly",
+      cents: 499,
+      unit: "month",
+      sub: true,
+      note: "4 days free, then billed monthly.",
+    },
+    {
+      name: "24-hour pass",
+      cents: 99,
+      unit: "24 hours",
+      sub: false,
+      note: "Pay once. No subscription.",
+    },
+  ];
+  const perks = [
+    "Unlimited use, no time limits",
+    "Unlimited devices on one plan",
+    "Geek Squad AI IT partner",
+    "Full keyboard, trackpad and dictation",
+  ];
+  return (
+    <section id="pricing" className="mx-auto max-w-6xl px-5 py-16">
+      <div className="max-w-2xl">
+        <h2 className="text-[34px] font-bold tracking-tight sm:text-[44px]">Simple pricing</h2>
+        <p className="mt-3 text-[17px] leading-relaxed text-desk-ink/60">
+          Try everything free for 4 days, no card needed. Then pick a plan. One plan covers every
+          iPhone, iPad and Mac you own.
+        </p>
+      </div>
+      <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-desk-teal/10 px-4 py-2 text-[15px] font-semibold text-desk-teal">
+        <InfinityIcon className="h-5 w-5" aria-hidden />
+        Unlimited devices on every plan
+      </div>
+      <div className="mt-8 grid gap-4 md:grid-cols-3">
+        {plans.map((p) => {
+          const discounted = onSale && p.sub;
+          return (
+            <div
+              key={p.name}
+              className={`relative flex flex-col rounded-[28px] bg-white p-7 ${p.badge ? "ring-2 ring-desk-ink" : ""}`}
+            >
+              {p.badge && (
+                <span className="absolute -top-3 left-7 rounded-full bg-desk-ink px-3 py-1 text-[13px] font-bold text-white">
+                  {p.badge}
+                </span>
+              )}
+              <h3 className="text-[19px] font-semibold">{p.name}</h3>
+              <div className="mt-4 flex items-baseline gap-2">
+                {discounted && (
+                  <span className="text-[19px] text-desk-ink/40 line-through">
+                    {money(p.cents)}
+                  </span>
+                )}
+                <span className="text-[40px] font-bold tracking-tight">
+                  {money(discounted ? sale(p.cents) : p.cents)}
+                </span>
+                <span className="text-[15px] text-desk-ink/50">/ {p.unit}</span>
+              </div>
+              {discounted && (
+                <p className="mt-1 text-[15px] font-semibold text-desk-orange">
+                  {PROMO.label}: {PROMO.percent}% off your first {p.unit}
+                </p>
+              )}
+              <p className="mt-3 text-[15px] leading-relaxed text-desk-ink/60">{p.note}</p>
+              <ul className="mt-6 space-y-2.5 text-[15px]">
+                {perks.map((perk) => (
+                  <li key={perk} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-desk-teal" aria-hidden />
+                    {perk}
+                  </li>
+                ))}
+              </ul>
+              <a
+                href="#download"
+                className={`mt-8 inline-flex min-h-12 items-center justify-center rounded-full px-6 text-[16px] font-semibold ${p.badge ? "bg-desk-ink text-white" : "bg-desk-ink/5 text-desk-ink"}`}
+              >
+                {p.sub ? "Start free trial" : "Get the app"}
+              </a>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-6 text-[14px] text-desk-ink/50">
+        Buy in the Desk app on your iPhone. Payments are handled securely by Stripe. Cancel any time
+        in the app under Your plan.
+      </p>
+    </section>
+  );
+}
+
 function Faq() {
   const faqs = [
     [
@@ -506,6 +655,14 @@ function Faq() {
     [
       "Can I close my MacBook's lid?",
       "Yes, while it's plugged into power. Turn on the iPhone-sized display in Desk so macOS keeps a desktop to show.",
+    ],
+    [
+      "How many devices can I use?",
+      "As many as you like. One plan covers all your iPhones, iPads and Macs. In the app, open Your plan, tap Add another device, and type the code on the other device.",
+    ],
+    [
+      "Do I need a card for the free trial?",
+      "No. Start the 4-day trial with just an email. Add a card before it ends to keep going, or do nothing and it simply stops.",
     ],
     [
       "Why do I install the iPhone app with Sideloadly?",

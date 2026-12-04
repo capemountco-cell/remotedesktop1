@@ -90,3 +90,16 @@ public struct RateMeter {
         return Double(recent.reduce(0) { $0 + $1.1 }) * 8 / 1000 / window
     }
 }
+
+/// Pixel size of the "iPhone-sized" virtual display on the Mac for each orientation.
+public enum PhoneDisplayMath {
+    /// Landscape: the phone's full screen turned sideways. Portrait: the top half of the phone,
+    /// where the Mac screen sits above the trackpad.
+    public static func size(nativePortrait: CGSize, landscape: Bool) -> (width: Int, height: Int) {
+        let short = Int(min(nativePortrait.width, nativePortrait.height))
+        let long = Int(max(nativePortrait.width, nativePortrait.height))
+        func even(_ v: Int) -> Int { max(640, v - v % 2) }
+        if landscape { return (even(long), even(short)) }
+        return (even(short), even(long / 2))
+    }
+}

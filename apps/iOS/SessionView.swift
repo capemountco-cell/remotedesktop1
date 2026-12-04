@@ -34,6 +34,8 @@ struct SessionView: View {
                                         enabled: hardwareKeyboard && session.isConnected && !showSettings && !showGeek)
                     .frame(width: 1, height: 1).opacity(0.01)
                     .accessibilityHidden(true)
+                    .onAppear { session.orientationChanged(landscape: landscape, initial: true) }
+                    .onChange(of: landscape) { _, l in session.orientationChanged(landscape: l) }
                 if let notice = session.notice ?? dictation.error ?? (dictation.isListening ? listeningText : nil) {
                     VStack {
                         Text(notice)

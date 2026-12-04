@@ -233,12 +233,27 @@ final class SessionController: ObservableObject {
         send(.setStreamSettings(preset))
     }
 
+    /// Orientation the iPhone-sized display is shaped for. Rotating the phone reshapes it (like Screens' auto-resize).
+    private(set) var phoneDisplayLandscape = true
+    private var resizeWork: DispatchWorkItem?
+
     func setPhoneDisplay(_ on: Bool) {
-        let screen = UIScreen.main.nativeBounds.size // portrait pixels
-        // Landscape-oriented, phone-proportioned display that fills the top of the screen nicely.
-        let w = Int(max(screen.width, screen.height))
-        let h = Int(min(screen.width, screen.height))
-        send(.virtualDisplay(enabled: on, width: w, height: h))
+        let size = PhoneDisplayMath.size(nativePortrait: UIScreen.main.nativeBounds.size, landscape: phoneDisplayLandscape)
+        send(.virtualDisplay(enabled: on, width: size.width, height: size.height))
+    }
+
+    /// Called by the session screen when the phone rotates. Debounced so a quick wiggle doesn't rebuild the display.
+    func orientationChanged(landscape: Bool, initial: Bool = false) {
+        guard landscape != phoneDisplayLandscape else { return }
+        phoneDisplayLandscape = landscape
+        guard !initial, isConnected, UserDefaults.standard.bool(forKey: Prefs.phoneDisplay) else { return }
+        resizeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.setPhoneDisplay(true)
+            self?.show(landscape ? "Mac display reshaped for landscape" : "Mac display reshaped for portrait")
+        }
+        resizeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
     func sendClipboard() {

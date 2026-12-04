@@ -1,4 +1,5 @@
 import XCTest
+import CoreGraphics
 
 final class BillingTests: XCTestCase {
     private func ent(_ kind: String, active: Bool = true, ends: Date? = nil) -> Entitlement {
@@ -65,5 +66,14 @@ final class BillingTests: XCTestCase {
         XCTAssertFalse(p.price(.day)!.onSale)
         XCTAssertNotNil(p.promo?.endsDate)
         XCTAssertEqual(p.trial_days, 4)
+    }
+
+    func testPhoneDisplaySizeFollowsOrientation() {
+        let phone = CGSize(width: 1179, height: 2556)
+        let l = PhoneDisplayMath.size(nativePortrait: phone, landscape: true)
+        XCTAssertEqual(l.width, 2556); XCTAssertEqual(l.height, 1178)
+        let p = PhoneDisplayMath.size(nativePortrait: phone, landscape: false)
+        XCTAssertEqual(p.width, 1178); XCTAssertEqual(p.height, 1278)
+        XCTAssertGreaterThanOrEqual(PhoneDisplayMath.size(nativePortrait: CGSize(width: 100, height: 200), landscape: false).height, 640)
     }
 }

@@ -110,7 +110,10 @@ struct HomeView: View {
             WelcomeFlow(onPair: { mac, code, endpoint in
                 onboarded = true
                 showWelcome = false
-                startPairing(mac: mac, code: code, endpoint: endpoint)
+                // Let the setup screen finish closing before the session screen opens.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    startPairing(mac: mac, code: code, endpoint: endpoint)
+                }
             }, onFinish: {
                 onboarded = true
                 showWelcome = false
