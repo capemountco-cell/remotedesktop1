@@ -369,7 +369,7 @@ struct ShortcutKeys: View {
                        active: panel == .keyboard) {
                     panel = panel == .keyboard ? .trackpad : .keyboard
                 }
-                KeyCap(symbol: "sparkles", label: "Geek Squad", tint: DeskTheme.geek, action: onGeek)
+                KeyCap(symbol: "sparkles", label: "Ask Sam", tint: DeskTheme.geek, action: onGeek)
             }
             .padding(.horizontal, 10)
         }

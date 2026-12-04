@@ -59,17 +59,6 @@ final class GeekSquadModel: ObservableObject {
         self.messages = GeekSquadStore.load(session.mac.id)
     }
 
-    static let suggestions = [
-        "My Mac is running slow",
-        "Wi-Fi keeps dropping",
-        "Free up disk space",
-        "Check for macOS updates",
-        "An app keeps crashing",
-        "Bluetooth isn't working",
-        "Printer won't print",
-        "Check my Mac's health",
-    ]
-
     var canSend: Bool { !thinking && !messages.contains { $0.steps.contains { $0.status == .running } } }
 
     func newChat() {
@@ -237,10 +226,13 @@ final class GeekSquadModel: ObservableObject {
     }
 }
 
+/// Sam, Desk's AI Mac technician: a chat with a face, compact activity rows for the checks it runs by itself,
+/// and a clear approval card for anything that would change the Mac.
 struct GeekSquadView: View {
     @StateObject private var model: GeekSquadModel
     @StateObject private var dictation = Dictation()
     @State private var draft = ""
+    @State private var showAllSuggestions = false
     @FocusState private var focused: Bool
     @AppStorage(Prefs.voiceReplies) private var voiceReplies = true
     @AppStorage(Prefs.shareScreenWithAI) private var shareScreen = true
@@ -251,261 +243,523 @@ struct GeekSquadView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 14) {
-                            if model.messages.isEmpty { intro }
-                            ForEach(model.messages) { m in
-                                MessageView(message: m, model: model).id(m.id)
-                            }
-                            if model.thinking {
-                                HStack(spacing: 10) {
-                                    ProgressView().tint(DeskTheme.geek)
-                                    Text("Geek Squad is looking into it…").foregroundStyle(DeskTheme.textSecondary)
-                                }
-                                .font(.system(.subheadline))
-                                .id("thinking")
-                            }
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if model.messages.isEmpty { intro }
+                        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in
+                            MessageView(message: m, model: model,
+                                        showAvatar: i == model.messages.count - 1 || model.messages[i + 1].role != .assistant)
+                                .id(m.id)
                         }
-                        .padding(16)
+                        if model.thinking {
+                            TypingRow(text: model.statusLine).id("thinking")
+                        }
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: model.messages) { _, _ in
-                        withAnimation { proxy.scrollTo(model.messages.last?.id, anchor: .bottom) }
-                    }
-                    .onChange(of: model.thinking) { _, t in
-                        if t { withAnimation { proxy.scrollTo("thinking", anchor: .bottom) } }
-                    }
+                    .padding(16)
                 }
-                composer
-            }
-            .background(DeskTheme.background)
-            .navigationTitle("Geek Squad")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Toggle("Speak replies", isOn: $voiceReplies)
-                        Toggle("Share my screen", isOn: $shareScreen)
-                        Button("New conversation", role: .destructive) { model.newChat() }
-                    } label: {
-                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Geek Squad options")
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: model.messages) { _, _ in
+                    withAnimation { proxy.scrollTo(model.messages.last?.id, anchor: .bottom) }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { model.stopSpeaking(); dismiss() }.fontWeight(.semibold)
+                .onChange(of: model.thinking) { _, t in
+                    if t { withAnimation { proxy.scrollTo("thinking", anchor: .bottom) } }
                 }
             }
+            composer
         }
+        .background(DeskTheme.background)
         .preferredColorScheme(.dark)
     }
 
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            SamAvatar(size: 40, online: model.session.isConnected)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(SamAvatar.name).font(.system(size: 17, weight: .bold))
+                    Text("AI")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(DeskTheme.geek.opacity(0.25), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .accessibilityLabel("AI assistant")
+                }
+                Text(model.headerStatus)
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Menu {
+                Toggle(isOn: $voiceReplies) { Label("Speak replies", systemImage: "speaker.wave.2") }
+                Toggle(isOn: $shareScreen) { Label("Let Sam see my screen", systemImage: "eye") }
+                Divider()
+                Button(role: .destructive) { model.newChat() } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
+            } label: {
+                CircleIcon(symbol: "ellipsis")
+            }
+            .accessibilityLabel("Options")
+            Button { model.stopSpeaking(); dismiss() } label: { CircleIcon(symbol: "xmark") }
+                .accessibilityLabel("Close")
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
+    }
+
+    // MARK: Intro
+
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.system(.title2, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your IT partner").font(.system(.title3, weight: .bold))
-                    Text(model.session.isConnected ? "Connected to \(model.session.mac.name)" : "Connect to a Mac to run fixes")
-                        .font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 8) {
+                SamAvatar(size: 76)
+                Text("Hi, I’m \(SamAvatar.name)").font(.system(size: 24, weight: .heavy))
+                Text(model.session.isConnected
+                     ? "Your Mac tech. Tell me what’s wrong with \(model.session.mac.name) and I’ll look into it. I only change things after you say OK."
+                     : "Your Mac tech. Connect to your Mac and tell me what’s wrong. I only change things after you say OK.")
+                    .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+
+            Text("Common fixes")
+                .font(.system(size: 13, weight: .semibold)).textCase(.uppercase)
+                .foregroundStyle(DeskTheme.textSecondary)
+                .padding(.top, 4)
+            VStack(spacing: 8) {
+                ForEach(showAllSuggestions ? GeekSquadModel.suggestionItems : Array(GeekSquadModel.suggestionItems.prefix(5)), id: \.text) { s in
+                    Button { model.send(s.text) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: s.symbol)
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(s.tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            Text(s.text).font(.system(size: 15)).foregroundStyle(DeskTheme.textPrimary)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(DeskTheme.textTertiary)
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 52)
+                        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            Text("Describe the problem. Geek Squad checks the Mac with safe, read-only diagnostics, explains what it finds and proposes fixes. Nothing that changes your Mac runs until you tap Run.")
-                .font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(GeekSquadModel.suggestions, id: \.self) { s in
-                    Button { model.send(s) } label: {
-                        Text(s).font(.system(.footnote, weight: .medium)).multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .foregroundStyle(DeskTheme.textPrimary)
+            if !showAllSuggestions {
+                Button { withAnimation { showAllSuggestions = true } } label: {
+                    Text("More: apps, Bluetooth, printing")
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
         }
     }
 
+    // MARK: Composer
+
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(spacing: 4) {
+            TextField(dictation.isListening ? (dictation.transcript.isEmpty ? "Listening…" : dictation.transcript) : "Message \(SamAvatar.name)",
+                      text: $draft, axis: .vertical)
+                .lineLimit(1...5)
+                .font(.system(size: 16))
+                .focused($focused)
+                .padding(.leading, 16).padding(.vertical, 12)
             Button {
                 dictation.toggle { text in draft = draft.isEmpty ? text : draft + " " + text }
             } label: {
-                Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.headline)
+                Image(systemName: dictation.isListening ? "waveform" : "mic")
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(dictation.isListening ? DeskTheme.danger : DeskTheme.textPrimary)
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
                     .frame(width: 44, height: 44)
-                    .background(DeskTheme.panelRaised, in: Circle())
             }
-            .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
-            TextField(dictation.isListening ? (dictation.transcript.isEmpty ? "Listening…" : dictation.transcript) : "Describe the problem…",
-                      text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($focused)
-                .padding(.horizontal, 14).padding(.vertical, 11)
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .accessibilityLabel(dictation.isListening ? "Stop talking" : "Talk to \(SamAvatar.name)")
             Button {
                 model.send(draft)
                 draft = ""
             } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(.body, weight: .bold)).foregroundStyle(.white)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(canSend ? .white : DeskTheme.textTertiary)
                     .frame(width: 44, height: 44)
                     .background(canSend ? DeskTheme.geek : DeskTheme.panelRaised, in: Circle())
             }
             .disabled(!canSend)
             .accessibilityLabel("Send")
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(DeskTheme.background)
+        .padding(4)
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
+        .overlay(alignment: .top) { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
     }
 
     private var canSend: Bool { model.canSend && !draft.trimmingCharacters(in: .whitespaces).isEmpty }
 }
 
+extension GeekSquadModel {
+    struct Suggestion { let text: String; let symbol: String; let tint: Color }
+
+    static let suggestionItems: [Suggestion] = [
+        .init(text: "My Mac is running slow", symbol: "gauge.with.dots.needle.33percent", tint: DeskTheme.warning),
+        .init(text: "Wi-Fi keeps dropping", symbol: "wifi", tint: DeskTheme.accent),
+        .init(text: "Free up disk space", symbol: "internaldrive", tint: Color(red: 0.37, green: 0.36, blue: 0.90)),
+        .init(text: "Check for macOS updates", symbol: "arrow.down.circle", tint: Color(red: 0.19, green: 0.69, blue: 0.78)),
+        .init(text: "Check my Mac's health", symbol: "heart.text.square", tint: Color(red: 1, green: 0.22, blue: 0.37)),
+        .init(text: "An app keeps crashing", symbol: "exclamationmark.octagon", tint: DeskTheme.danger),
+        .init(text: "Bluetooth isn't working", symbol: "dot.radiowaves.left.and.right", tint: DeskTheme.accent),
+        .init(text: "Printer won't print", symbol: "printer", tint: Color.gray),
+    ]
+
+    /// Under the name in the header.
+    var headerStatus: String {
+        if messages.last?.steps.contains(where: { $0.status == .running }) == true { return "Working on your Mac…" }
+        if thinking { return "Thinking…" }
+        if messages.last?.steps.contains(where: { $0.status == .pending }) == true { return "Waiting for your OK" }
+        return session.isConnected ? "Online · connected to \(session.mac.name)" : "Online · Mac not connected"
+    }
+
+    /// Beside the typing dots.
+    var statusLine: String {
+        if let last = messages.last, last.role == .assistant, last.steps.contains(where: { $0.status == .done }) {
+            return "\(SamAvatar.name) is reading the results"
+        }
+        return "\(SamAvatar.name) is thinking"
+    }
+}
+
+private struct CircleIcon: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(DeskTheme.textPrimary)
+            .frame(width: 44, height: 44)
+            .background(DeskTheme.panel, in: Circle())
+    }
+}
+
+/// Sam's face: a friendly drawn technician with a headset. Drawn, not a photo, so nobody mistakes it for a real person.
+struct SamAvatar: View {
+    static let name = "Sam"
+    var size: CGFloat = 36
+    var online: Bool? = nil
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = sz.width / 48
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * s, y: y * s, width: w * s, height: h * s) }
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            let skin = Color(red: 0.95, green: 0.78, blue: 0.63)
+            let hair = Color(red: 0.17, green: 0.13, blue: 0.25)
+            let gear = Color(red: 0.96, green: 0.96, blue: 0.97)
+            ctx.fill(Path(ellipseIn: r(0, 0, 48, 48)), with: .color(Color(red: 0.37, green: 0.29, blue: 0.86)))
+            var torso = Path()
+            torso.move(to: p(7, 48))
+            torso.addCurve(to: p(41, 48), control1: p(8.5, 37), control2: p(39.5, 37))
+            torso.closeSubpath()
+            ctx.fill(torso, with: .color(Color(red: 0.18, green: 0.48, blue: 0.96)))
+            ctx.fill(Path(roundedRect: r(20.5, 29, 7, 6), cornerRadius: 2 * s), with: .color(Color(red: 0.91, green: 0.73, blue: 0.56)))
+            ctx.fill(Path(ellipseIn: r(14, 11.5, 20, 20)), with: .color(skin))
+            var top = Path()
+            top.move(to: p(13.6, 20.5))
+            top.addCurve(to: p(34.4, 20.5), control1: p(14, 13), control2: p(34, 13))
+            top.addCurve(to: p(13.6, 20.5), control1: p(29, 14.5), control2: p(19, 14.5))
+            ctx.fill(top, with: .color(hair))
+            ctx.fill(Path(ellipseIn: r(19.1, 21.3, 2.4, 2.4)), with: .color(hair))
+            ctx.fill(Path(ellipseIn: r(26.5, 21.3, 2.4, 2.4)), with: .color(hair))
+            var smile = Path()
+            smile.move(to: p(20.8, 26.4))
+            smile.addQuadCurve(to: p(27.2, 26.4), control: p(24, 28.8))
+            ctx.stroke(smile, with: .color(Color(red: 0.6, green: 0.36, blue: 0.24)), style: StrokeStyle(lineWidth: 1.4 * s, lineCap: .round))
+            var band = Path()
+            band.addArc(center: p(24, 22), radius: 11.5 * s, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            ctx.stroke(band, with: .color(gear), lineWidth: 2.2 * s)
+            ctx.fill(Path(roundedRect: r(10.6, 20.5, 4, 7), cornerRadius: 2 * s), with: .color(gear))
+            ctx.fill(Path(roundedRect: r(33.4, 20.5, 4, 7), cornerRadius: 2 * s), with: .color(gear))
+            var boom = Path()
+            boom.move(to: p(35.4, 27.5))
+            boom.addQuadCurve(to: p(29.4, 32.1), control: p(35.4, 32.1))
+            ctx.stroke(boom, with: .color(gear), style: StrokeStyle(lineWidth: 1.6 * s, lineCap: .round))
+            ctx.fill(Path(ellipseIn: r(27.6, 30.7, 2.8, 2.8)), with: .color(gear))
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if let online {
+                Circle().fill(online ? DeskTheme.success : DeskTheme.textTertiary)
+                    .frame(width: size * 0.28, height: size * 0.28)
+                    .overlay(Circle().stroke(DeskTheme.background, lineWidth: 2.5))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Sam typing: three pulsing dots and what Sam is doing.
+private struct TypingRow: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            SamAvatar(size: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                TimelineView(.animation(minimumInterval: 0.2)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    HStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { i in
+                            let phase = (sin(t * 5 - Double(i) * 0.9) + 1) / 2
+                            Circle().fill(Color.white.opacity(0.35 + 0.5 * phase)).frame(width: 7, height: 7)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 13)
+                    .background(DeskTheme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
+                                                                           bottomTrailingRadius: 18, topTrailingRadius: 18))
+                }
+                Text(text).font(.system(size: 12)).foregroundStyle(DeskTheme.textTertiary).padding(.leading, 4)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+}
+
 private struct MessageView: View {
     let message: GeekMessage
     @ObservedObject var model: GeekSquadModel
+    let showAvatar: Bool
 
     var body: some View {
         switch message.role {
         case .user:
             HStack {
-                Spacer(minLength: 40)
+                Spacer(minLength: 60)
                 Text(message.text)
-                    .font(.system(.callout))
+                    .font(.system(size: 16))
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(DeskTheme.accent, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
+                                                                            bottomTrailingRadius: 6, topTrailingRadius: 18))
                     .foregroundStyle(.white)
             }
         case .error:
-            Label(message.text, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(.footnote)).foregroundStyle(DeskTheme.warning)
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DeskTheme.warning)
+                Text(message.text).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DeskTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         case .assistant:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "sparkles").foregroundStyle(DeskTheme.geek).font(.system(size: 14, weight: .bold))
-                        .padding(.top, 3)
-                    Text(message.text).font(.system(.callout)).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    if showAvatar || message.steps.isEmpty { SamAvatar(size: 28) } else { Color.clear.frame(width: 28, height: 1) }
+                    Text(message.text)
+                        .font(.system(size: 16))
+                        .lineSpacing(2)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(DeskTheme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
+                                                                               bottomTrailingRadius: 18, topTrailingRadius: 18))
+                        .contextMenu {
+                            Button { model.speak(message.text) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
+                            Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+                        }
+                    Spacer(minLength: 24)
                 }
-                ForEach(message.steps) { run in
-                    StepCard(run: run,
-                             onRun: { Task { await model.run(stepID: run.id, in: message.id) } },
-                             onSkip: { model.skip(stepID: run.id, in: message.id) })
-                }
-                if message.steps.filter({ $0.status == .pending }).count > 1 {
-                    Button { Task { await model.runAll(in: message.id) } } label: {
-                        Text("Run all").font(.system(.subheadline, weight: .semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(DeskTheme.geek.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(spacing: 6) {
+                    ForEach(message.steps) { run in
+                        if run.status == .pending && needsApproval(run) {
+                            ApprovalCard(run: run,
+                                         onRun: { Task { await model.run(stepID: run.id, in: message.id) } },
+                                         onSkip: { model.skip(stepID: run.id, in: message.id) })
+                        } else {
+                            ActivityRow(run: run,
+                                        onRun: { Task { await model.run(stepID: run.id, in: message.id) } },
+                                        onSkip: { model.skip(stepID: run.id, in: message.id) })
+                        }
                     }
-                    .foregroundStyle(DeskTheme.geek)
+                    if message.steps.filter({ $0.status == .pending }).count > 1 {
+                        Button { Task { await model.runAll(in: message.id) } } label: {
+                            Text("Allow all \(message.steps.filter { $0.status == .pending }.count)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(DeskTheme.geek.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
+                    }
                 }
+                .padding(.leading, 36)
                 if message.done {
-                    Label("Geek Squad finished this one", systemImage: "checkmark.seal.fill")
-                        .font(.system(.footnote, weight: .semibold)).foregroundStyle(DeskTheme.success)
-                }
-                HStack {
-                    Spacer()
-                    Button { model.speak(message.text) } label: {
-                        Image(systemName: "speaker.wave.2").frame(width: 44, height: 32)
-                    }
-                    .foregroundStyle(DeskTheme.textTertiary)
-                    .accessibilityLabel("Read aloud")
+                    Label("\(SamAvatar.name) wrapped this one up", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.success)
+                        .padding(.leading, 36)
                 }
             }
+        }
+    }
+
+    private func needsApproval(_ run: StepRun) -> Bool {
+        run.step.riskLevel != .readOnly || run.step.needs_admin
+    }
+}
+
+/// A check Sam ran (or is running, or that was skipped): one line, tap to see what the Mac said.
+private struct ActivityRow: View {
+    let run: StepRun
+    let onRun: () -> Void
+    let onSkip: () -> Void
+    @State private var showOutput = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { if run.status == .done || run.status == .rejected { withAnimation(.snappy) { showOutput.toggle() } } } label: {
+                HStack(spacing: 10) {
+                    status
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(run.step.purpose).font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                        Text(subtitle).font(.system(size: 12, design: .monospaced)).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if run.status == .done || run.status == .rejected {
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(DeskTheme.textTertiary)
+                            .rotationEffect(.degrees(showOutput ? 90 : 0))
+                    }
+                }
+                .padding(.horizontal, 12).frame(minHeight: 50)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if run.status == .pending {
+                HStack(spacing: 8) {
+                    Button(action: onRun) {
+                        Text("Run check").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    Button(action: onSkip) {
+                        Text("Skip").font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                            .frame(width: 80, height: 44)
+                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+                .padding([.horizontal, .bottom], 10)
+            }
+            if showOutput {
+                ScrollView {
+                    Text(run.output.isEmpty ? "(no output)" : run.output)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(DeskTheme.textSecondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .frame(maxHeight: 220)
+                .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding([.horizontal, .bottom], 10)
+            }
+        }
+        .background(DeskTheme.trackpad, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DeskTheme.hairline))
+    }
+
+    private var subtitle: String {
+        switch run.status {
+        case .skipped: return "Skipped · \(run.step.command)"
+        case .rejected: return run.output.isEmpty ? "Not run" : run.output
+        case .done where run.exitCode != 0: return "Exit \(run.exitCode ?? -1) · \(run.step.command)"
+        default: return run.step.command
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch run.status {
+        case .running:
+            ProgressView().controlSize(.small).tint(DeskTheme.accent).frame(width: 22, height: 22)
+        case .done:
+            Image(systemName: run.exitCode == 0 ? "checkmark" : "exclamationmark")
+                .font(.system(size: 11, weight: .heavy)).foregroundStyle(DeskTheme.background)
+                .frame(width: 22, height: 22)
+                .background(run.exitCode == 0 ? DeskTheme.success : DeskTheme.warning, in: Circle())
+        case .skipped:
+            Image(systemName: "forward.end.fill").font(.system(size: 10)).foregroundStyle(DeskTheme.textSecondary)
+                .frame(width: 22, height: 22).background(DeskTheme.panelRaised, in: Circle())
+        case .rejected:
+            Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(DeskTheme.background)
+                .frame(width: 22, height: 22).background(DeskTheme.warning, in: Circle())
+        case .pending:
+            Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .bold)).foregroundStyle(DeskTheme.textSecondary)
+                .frame(width: 22, height: 22).background(DeskTheme.panelRaised, in: Circle())
         }
     }
 }
 
-private struct StepCard: View {
+/// Something that would change the Mac: plain-language title, what to expect, and Allow / Not now.
+private struct ApprovalCard: View {
     let run: StepRun
     let onRun: () -> Void
     let onSkip: () -> Void
-    @State private var expanded = false
+    @State private var showCommand = false
 
-    private var riskColor: Color {
-        switch run.step.riskLevel {
-        case .readOnly: return DeskTheme.success
-        case .low: return DeskTheme.accent
-        case .medium: return DeskTheme.warning
-        case .high: return DeskTheme.danger
-        }
-    }
+    private var high: Bool { run.step.riskLevel == .high }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(run.step.purpose).font(.system(.footnote, weight: .semibold))
-                Spacer()
-                Text(run.step.needs_admin ? "\(run.step.riskLevel.label) · admin" : run.step.riskLevel.label)
-                    .font(.system(.caption2, weight: .bold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(riskColor.opacity(0.18), in: Capsule())
-                    .foregroundStyle(riskColor)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(SamAvatar.name) would like to")
+                    .font(.system(size: 12, weight: .semibold)).textCase(.uppercase)
+                    .foregroundStyle(high ? DeskTheme.danger : Color(red: 0.79, green: 0.76, blue: 1))
+                Text(run.step.purpose)
+                    .font(.system(size: 16, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(run.step.command)
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(DeskTheme.textSecondary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            switch run.status {
-            case .pending:
-                HStack(spacing: 10) {
-                    Button(action: onRun) {
-                        Text("Run on Mac").font(.system(.subheadline, weight: .semibold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(run.step.riskLevel == .high ? DeskTheme.danger : DeskTheme.geek,
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    Button(action: onSkip) {
-                        Text("Skip").font(.system(.subheadline, weight: .semibold))
-                            .frame(width: 80, height: 44)
-                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .foregroundStyle(DeskTheme.textPrimary)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                note(high ? "exclamationmark.triangle.fill" : "slider.horizontal.3",
+                     high ? "This is a bigger change and may be hard to undo." : "This changes settings or files on your Mac.",
+                     high ? DeskTheme.danger : DeskTheme.warning)
                 if run.step.needs_admin {
-                    Text("Your Mac will ask for its password. Type it with the Desk keyboard.")
-                        .font(.system(.caption)).foregroundStyle(DeskTheme.textTertiary)
+                    note("key.fill", "Your Mac will ask for its password. Type it with the Desk keyboard.", DeskTheme.warning)
                 }
-            case .running:
-                HStack(spacing: 8) { ProgressView(); Text("Running on your Mac…").font(.system(.footnote)) }
-            case .skipped:
-                Label("Skipped", systemImage: "forward.end").font(.system(size: 13)).foregroundStyle(DeskTheme.textTertiary)
-            case .rejected:
-                Label(run.output, systemImage: "hand.raised.fill").font(.system(size: 13)).foregroundStyle(DeskTheme.warning)
-            case .done:
-                VStack(alignment: .leading, spacing: 6) {
-                    Button { expanded.toggle() } label: {
-                        Label(run.exitCode == 0 ? "Done" : "Finished with exit code \(run.exitCode ?? -1)",
-                              systemImage: run.exitCode == 0 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(.system(.footnote, weight: .semibold))
-                            .foregroundStyle(run.exitCode == 0 ? DeskTheme.success : DeskTheme.warning)
-                            .frame(minHeight: 32)
-                    }
-                    if expanded || run.output.count < 240 {
-                        Text(run.output.isEmpty ? "(no output)" : run.output)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(DeskTheme.textSecondary)
-                            .textSelection(.enabled)
-                    } else {
-                        Text("Show output (\(run.output.count) characters)").font(.system(.caption)).foregroundStyle(DeskTheme.accent)
-                            .onTapGesture { expanded = true }
-                    }
+            }
+            HStack(spacing: 8) {
+                Button(action: onRun) {
+                    Text("Allow").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(high ? DeskTheme.danger : DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                Button(action: onSkip) {
+                    Text("Not now").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                        .frame(width: 100, height: 48)
+                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
+            Button { withAnimation(.snappy) { showCommand.toggle() } } label: {
+                Label(showCommand ? "Hide the command" : "See the command", systemImage: "terminal")
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .frame(minHeight: 32)
+            }
+            if showCommand {
+                Text(run.step.command)
+                    .font(.system(size: 13, design: .monospaced)).foregroundStyle(DeskTheme.textSecondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .padding(12)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DeskTheme.hairline))
+        .padding(14)
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke((high ? DeskTheme.danger : DeskTheme.geek).opacity(0.45), lineWidth: 1))
+    }
+
+    private func note(_ symbol: String, _ text: String, _ tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(tint).frame(width: 18)
+            Text(text).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

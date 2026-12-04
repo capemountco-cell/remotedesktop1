@@ -17,7 +17,7 @@ public final class DeskAPI {
         public var errorDescription: String? {
             switch code {
             case "not_found": return "No Mac with that Desk ID. Open Desk on the Mac and check the number."
-            case "daily_limit_reached": return "You've reached today's Geek Squad limit. Try again tomorrow."
+            case "daily_limit_reached": return "You've reached today's limit for Sam. Try again tomorrow."
             case "openai_not_configured": return "The AI service isn't set up on the server yet."
             case "elevenlabs_not_configured": return "Voice isn't set up on the server yet."
             case "desk_id_taken": return "That Desk ID belongs to another Mac."

@@ -37,8 +37,8 @@ private struct GeneralSettings: View {
             }
 
             Section {
-                Toggle("Let Geek Squad run commands", isOn: $host.allowAICommands)
-            } header: { Text("Geek Squad") } footer: {
+                Toggle("Let Sam, Desk’s AI tech, run commands", isOn: $host.allowAICommands)
+            } header: { Text("Sam, AI tech") } footer: {
                 Text("Each command is approved on your iPhone first. Dangerous ones are always blocked.")
             }
 
@@ -111,7 +111,7 @@ private struct ActivitySettings: View {
         Group {
             if host.activity.isEmpty {
                 ContentUnavailableView("No activity yet", systemImage: "list.bullet.rectangle",
-                                       description: Text("Connections and Geek Squad commands show up here."))
+                                       description: Text("Connections and Sam’s commands show up here."))
             } else {
                 List(host.activity.prefix(100)) { a in
                     HStack(alignment: .top, spacing: 10) {
