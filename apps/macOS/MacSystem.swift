@@ -193,12 +193,35 @@ enum MacSystem {
             }
     }
 
-    static func activate(bundleID: String) {
-        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
-            app.unhide()
-            app.activate()
-        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    /// Brings an app to the front the way clicking its Dock icon does.
+    /// Desk runs in the background, and since macOS 14 a background app's `activate()` is ignored,
+    /// so this goes through Launch Services (which also reopens a window if the app has none),
+    /// then checks and falls back to `open -b`.
+    static func activate(bundleID: String, completion: ((Bool) -> Void)? = nil) {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+        running?.unhide()
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            running?.activate(options: [.activateAllWindows])
+            verify(bundleID, completion: completion)
+            return
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.addsToRecentItems = false
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in
+            DispatchQueue.main.async { verify(bundleID, completion: completion) }
+        }
+    }
+
+    private static func verify(_ bundleID: String, completion: ((Bool) -> Void)?, retried: Bool = false) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID { completion?(true); return }
+            guard !retried else { completion?(false); return }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            p.arguments = ["-b", bundleID]
+            try? p.run()
+            verify(bundleID, completion: completion, retried: true)
         }
     }
 

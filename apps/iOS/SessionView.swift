@@ -237,8 +237,11 @@ struct SessionToolbar: View {
                         .overlay(alignment: .bottom) {
                             if app.isActive { Circle().fill(Color.white.opacity(0.8)).frame(width: 3, height: 3).offset(y: 5) }
                         }
-                        .frame(width: 40, height: DeskTheme.minTouch)
+                        .frame(width: 44, height: DeskTheme.minTouch)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .simultaneousGesture(TapGesture().onEnded { UIImpactFeedbackGenerator(style: .light).impactOccurred() })
                     .accessibilityLabel("Switch to \(app.name)")
                 }
                 Divider().frame(height: 22).overlay(DeskTheme.hairline)

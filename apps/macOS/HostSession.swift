@@ -135,8 +135,10 @@ final class HostSession: ObservableObject, Identifiable {
             DispatchQueue.main.async { MacSystem.perform(action) }
         case .launchApp(let bundleID):
             DispatchQueue.main.async {
-                MacSystem.activate(bundleID: bundleID)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.sendApps() }
+                MacSystem.activate(bundleID: bundleID) { ok in
+                    if !ok { self.link.send(.notice("That app didn't come to the front. Try tapping it again.")) }
+                    self.sendApps()
+                }
             }
         case .appsRequest: sendApps()
         case .systemInfoRequest:
