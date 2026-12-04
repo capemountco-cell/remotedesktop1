@@ -2,77 +2,310 @@ import SwiftUI
 import AppKit
 import CoreImage.CIFilterBuiltins
 
+/// Desk's window: small and fixed, like a utility. It answers one question: is my iPhone able to use this Mac?
+/// Everything you set once lives in the Settings window.
 struct HostMainView: View {
     @EnvironmentObject var host: HostController
     @AppStorage("setupDone") private var setupDone = false
+
+    static let size = CGSize(width: 360, height: 540)
 
     var body: some View {
         Group {
             if !setupDone && host.trusted.isEmpty {
                 MacSetupView { setupDone = true }
             } else {
-                dashboard
+                CompactHome()
             }
         }
-        .phoneCodeSheet()
-    }
-
-    private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                if host.screenStalled || !host.screenPermission { ScreenFixCard() }
-                PairingCard()
-                PhoneAppCard()
-                PermissionsCard()
-                if !host.sessions.isEmpty { ConnectedCard() }
-                TrustedCard()
-                SettingsCard()
-                ActivityCard()
-                footer
-            }
-            .padding(20)
-        }
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(DeskTheme.background)
         .foregroundStyle(DeskTheme.textPrimary)
+        .phoneCodeSheet()
+    }
+}
+
+/// What the big card shows, most urgent first.
+enum HomeState: Equatable {
+    case unreachable(String)
+    case fixScreen
+    case fixAccessibility
+    case connected
+    case pairing
+    case ready
+}
+
+struct CompactHome: View {
+    @EnvironmentObject var host: HostController
+    @State private var pairingAnother = false
+
+    private var state: HomeState {
+        if let e = host.listenerError, !host.listening { return .unreachable(e) }
+        if host.screenStalled || !host.screenPermission { return .fixScreen }
+        if !host.accessibilityPermission { return .fixAccessibility }
+        if !host.sessions.isEmpty { return .connected }
+        if host.trusted.isEmpty || pairingAnother { return .pairing }
+        return .ready
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            header
+            hero
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .deskCard()
+                .animation(.easeInOut(duration: 0.2), value: state)
+            PhoneAppCard()
+            AwakeRow()
+            footer
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 34)   // clears the window's traffic lights
+        .padding(.bottom, 14)
+        .onChange(of: host.trusted.count) { old, new in if new > old { pairingAnother = false } }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Desk").font(.system(size: 22, weight: .bold))
-                Text("Your Mac, in your hands").font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-            }
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+            Text("Desk").font(.system(size: 18, weight: .bold))
             Spacer()
             StatusPill(text: statusText, color: statusColor)
         }
-        .padding(.top, 18)
     }
 
     private var statusText: String {
-        if !host.listening { return host.listenerError == nil ? "Starting…" : "Not reachable" }
-        if !host.sessions.isEmpty { return "Connected" }
-        return "Ready"
+        switch state {
+        case .unreachable: return "Not reachable"
+        case .fixScreen, .fixAccessibility: return "Needs a fix"
+        case .connected: return "Connected"
+        case .pairing, .ready: return host.listening ? "Ready" : "Starting…"
+        }
     }
 
     private var statusColor: Color {
-        if !host.listening { return DeskTheme.warning }
-        return host.sessions.isEmpty ? DeskTheme.success : DeskTheme.accent
+        switch state {
+        case .unreachable, .fixScreen, .fixAccessibility: return DeskTheme.warning
+        case .connected: return DeskTheme.success
+        case .pairing, .ready: return host.listening ? DeskTheme.success : DeskTheme.textTertiary
+        }
+    }
+
+    @ViewBuilder private var hero: some View {
+        switch state {
+        case .unreachable(let error):
+            ProblemHero(title: "Your iPhone can't reach this Mac",
+                        detail: error, buttonTitle: "Restart Desk") { MacSetupView.relaunch() }
+        case .fixScreen:
+            ProblemHero(title: "Your iPhone can't see this screen",
+                        detail: "macOS needs Screen Recording turned on again for Desk. This is normal after an update.",
+                        buttonTitle: "Fix Screen Recording", permission: .screen)
+        case .fixAccessibility:
+            ProblemHero(title: "Your taps can't control this Mac",
+                        detail: "macOS needs Accessibility turned on again for Desk. This is normal after an update.",
+                        buttonTitle: "Fix Accessibility", permission: .accessibility)
+        case .connected:
+            ConnectedHero()
+        case .pairing:
+            PairingHero(canCancel: !host.trusted.isEmpty) { pairingAnother = false }
+        case .ready:
+            ReadyHero { pairingAnother = true }
+        }
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Listening on port \(host.port) · \(host.addresses.isEmpty ? "no network" : host.addresses.joined(separator: ", "))")
-            Text(host.registryStatus)
-            if let e = host.listenerError { Text(e).foregroundStyle(DeskTheme.danger) }
+        HStack {
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .buttonStyle(.borderless)
+            Spacer()
+            Text(host.addresses.first.map { "This Mac: \($0)" } ?? "No network")
+                .font(.system(size: 11)).foregroundStyle(DeskTheme.textTertiary)
+                .textSelection(.enabled)
         }
-        .font(.system(size: 11))
-        .foregroundStyle(DeskTheme.textTertiary)
-        .textSelection(.enabled)
+        .font(.system(size: 12))
     }
 }
+
+// MARK: Hero cards
+
+private struct HeroIcon: View {
+    let symbol: String
+    let tint: Color
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 72, height: 72)
+            .background(tint.opacity(0.14), in: Circle())
+            .overlay(Circle().stroke(tint.opacity(0.35), lineWidth: 1.5))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ProblemHero: View {
+    @EnvironmentObject var host: HostController
+    let title: String
+    let detail: String
+    let buttonTitle: String
+    var permission: DeskPermission? = nil
+    var action: (() -> Void)? = nil
+    @State private var asked = false
+
+    init(title: String, detail: String, buttonTitle: String, permission: DeskPermission) {
+        self.title = title; self.detail = detail; self.buttonTitle = buttonTitle; self.permission = permission
+    }
+
+    init(title: String, detail: String, buttonTitle: String, action: @escaping () -> Void) {
+        self.title = title; self.detail = detail; self.buttonTitle = buttonTitle; self.action = action
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            HeroIcon(symbol: "exclamationmark.triangle.fill", tint: DeskTheme.warning)
+            Text(title).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.center)
+            Text(asked ? "Turn on the switch next to Desk. If Desk isn't listed, click + and choose it in Applications. Then restart Desk." : detail)
+                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button {
+                if let permission {
+                    asked = true
+                    MacPermissions.repair(permission)
+                    if !host.permissionsStartedOver.contains(permission) { host.permissionsStartedOver.append(permission) }
+                } else {
+                    action?()
+                }
+            } label: {
+                Text(buttonTitle).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            if permission != nil {
+                Button { MacSetupView.relaunch() } label: { Text("Restart Desk").frame(maxWidth: .infinity) }
+                    .controlSize(.large)
+            }
+        }
+    }
+}
+
+private struct ReadyHero: View {
+    @EnvironmentObject var host: HostController
+    let onPairAnother: () -> Void
+
+    private var phoneName: String {
+        host.trusted.max(by: { ($0.lastSeen ?? $0.pairedAt) < ($1.lastSeen ?? $1.pairedAt) })?.name ?? "your iPhone"
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            HeroIcon(symbol: "checkmark", tint: DeskTheme.success)
+            Text("Ready when you are").font(.system(size: 19, weight: .semibold))
+            Text("Open Desk on \(phoneName) and tap Connect. You can close this window; Desk keeps running in the menu bar.")
+                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Pair another iPhone", action: onPairAnother).buttonStyle(.link)
+        }
+    }
+}
+
+private struct ConnectedHero: View {
+    @EnvironmentObject var host: HostController
+    var body: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            HeroIcon(symbol: "iphone.radiowaves.left.and.right", tint: DeskTheme.success)
+            ForEach(host.sessions) { s in ConnectedLine(session: s) }
+            Spacer(minLength: 0)
+            Button {
+                host.sessions.forEach { $0.disconnect() }
+            } label: {
+                Text(host.sessions.count > 1 ? "Disconnect all" : "Disconnect").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+        }
+    }
+}
+
+private struct ConnectedLine: View {
+    @ObservedObject var session: HostSession
+    var body: some View {
+        VStack(spacing: 3) {
+            Text("\(session.deviceName) is connected").font(.system(size: 17, weight: .semibold))
+                .multilineTextAlignment(.center)
+            Text(session.connectedAt.map { "Since \($0.formatted(date: .omitted, time: .shortened))" } ?? "Securing the connection…")
+                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+        }
+    }
+}
+
+private struct PairingHero: View {
+    @EnvironmentObject var host: HostController
+    let canCancel: Bool
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Scan with Desk on your iPhone").font(.system(size: 15, weight: .semibold))
+            QRCodeView(text: host.pairingPayload.url.absoluteString)
+                .frame(width: 150, height: 150)
+                .padding(10)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityLabel("Pairing code picture")
+            if let until = host.pairingLockedUntil {
+                Text("Too many wrong codes. Try again at \(until.formatted(date: .omitted, time: .shortened)).")
+                    .font(.system(size: 12)).foregroundStyle(DeskTheme.warning).multilineTextAlignment(.center)
+            } else {
+                HStack(spacing: 18) {
+                    codeColumn("Desk ID", DeskID.format(host.deskID), DeskTheme.textPrimary)
+                    codeColumn("Code", PairCode.format(host.pairCode), DeskTheme.accent)
+                    Button { host.rotateCode() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).help("New code")
+                        .accessibilityLabel("New pairing code")
+                }
+            }
+            if canCancel {
+                Button("Done", action: onCancel).buttonStyle(.link).font(.system(size: 12))
+            }
+        }
+    }
+
+    private func codeColumn(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.system(size: 10, weight: .medium)).foregroundStyle(DeskTheme.textTertiary)
+            Text(value).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(color)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// One line: how hard Desk keeps the Mac awake.
+struct AwakeRow: View {
+    @EnvironmentObject var host: HostController
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: host.awakeMode == .off ? "moon.zzz" : "sun.max.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(host.awakeMode == .off ? DeskTheme.textTertiary : DeskTheme.warning)
+                .frame(width: 28)
+            Text("Keep awake").font(.system(size: 13, weight: .medium))
+            Spacer()
+            Picker("Keep awake", selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
+                ForEach(AwakeMode.allCases) { m in Text(m.shortTitle).tag(m) }
+            }
+            .labelsHidden().fixedSize()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+        .help(host.awakeMode.detail)
+    }
+}
+
+// MARK: Shared pieces
 
 struct StatusPill: View {
     let text: String
@@ -82,61 +315,9 @@ struct StatusPill: View {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(text).font(.system(size: 12, weight: .semibold))
         }
-        .padding(.horizontal, 12).padding(.vertical, 7)
+        .padding(.horizontal, 10).padding(.vertical, 5)
         .background(DeskTheme.panelRaised, in: Capsule())
-    }
-}
-
-struct CardTitle: View {
-    let title: String
-    let systemImage: String
-    var body: some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(DeskTheme.textSecondary)
-    }
-}
-
-struct PairingCard: View {
-    @EnvironmentObject var host: HostController
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 18) {
-            VStack(alignment: .leading, spacing: 14) {
-                CardTitle(title: "Pair your iPhone", systemImage: "qrcode.viewfinder")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Desk ID").font(.system(size: 12)).foregroundStyle(DeskTheme.textTertiary)
-                    Text(DeskID.format(host.deskID))
-                        .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Pairing code").font(.system(size: 12)).foregroundStyle(DeskTheme.textTertiary)
-                    HStack(spacing: 8) {
-                        Text(PairCode.format(host.pairCode))
-                            .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(DeskTheme.accent)
-                        Button { host.rotateCode() } label: { Image(systemName: "arrow.clockwise") }
-                            .buttonStyle(.borderless)
-                            .help("New code")
-                    }
-                }
-                if let until = host.pairingLockedUntil {
-                    Text("Too many wrong codes. Pairing resumes at \(until.formatted(date: .omitted, time: .shortened)).")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.warning)
-                } else {
-                    Text("Open Desk on your iPhone and scan this code, or tap \"Add a Mac\" and enter the Desk ID and pairing code.")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-            QRCodeView(text: host.pairingPayload.url.absoluteString)
-                .frame(width: 150, height: 150)
-                .padding(10)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .deskCard()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -162,83 +343,6 @@ struct QRCodeView: View {
     }
 }
 
-struct PermissionsCard: View {
-    @EnvironmentObject var host: HostController
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "Permissions", systemImage: "lock.shield")
-            PermissionRow(title: "Screen Recording", detail: "Lets your iPhone see this Mac's screen.",
-                          granted: host.screenPermission) { fix(.screen) }
-            PermissionRow(title: "Accessibility", detail: "Lets your taps, trackpad and keys control this Mac.",
-                          granted: host.accessibilityPermission) { fix(.accessibility) }
-            if !(host.screenPermission && host.accessibilityPermission) || !host.permissionsStartedOver.isEmpty {
-                PermissionSteps(restartNeeded: !host.permissionsStartedOver.isEmpty)
-            }
-        }
-        .deskCard()
-    }
-
-    private func fix(_ p: DeskPermission) {
-        MacPermissions.repair(p)
-        if !host.permissionsStartedOver.contains(p) { host.permissionsStartedOver.append(p) }
-    }
-}
-
-/// The same steps that work by hand, spelled out next to the buttons.
-struct PermissionSteps: View {
-    let restartNeeded: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("1. Click Fix. Desk removes its old entry so your Mac asks again.")
-            Text("2. In System Settings, turn on the switch next to Desk. If Desk isn't listed, click + and choose Desk in Applications.")
-            Text("3. Click Restart Desk.")
-            Group {
-                if restartNeeded {
-                    Button("Restart Desk") { MacSetupView.relaunch() }.buttonStyle(.borderedProminent)
-                } else {
-                    Button("Restart Desk") { MacSetupView.relaunch() }
-                }
-            }
-            .controlSize(.large).padding(.top, 4)
-        }
-        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
-    }
-}
-
-/// Shown when the iPhone can't see this screen: macOS often needs Screen Recording turned on again after Desk updates.
-struct ScreenFixCard: View {
-    @EnvironmentObject var host: HostController
-    @State private var asked = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Your iPhone can't see this screen", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.warning)
-            Text(asked
-                 ? "In the window that opened, turn on the switch next to Desk (if Desk isn't listed, click + and choose Desk in Applications). Then click Restart Desk."
-                 : "This often happens after Desk is updated: macOS shows Screen Recording as on, but it no longer applies. Click Fix and macOS will ask again.")
-                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Fix Screen Recording") {
-                    asked = true
-                    MacPermissions.repair(.screen)
-                    if !host.permissionsStartedOver.contains(.screen) { host.permissionsStartedOver.append(.screen) }
-                }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                Button("Restart Desk") { MacSetupView.relaunch() }.controlSize(.large)
-            }
-        }
-        .deskCard()
-    }
-}
-
 struct PermissionRow: View {
     let title: String
     let detail: String
@@ -248,140 +352,17 @@ struct PermissionRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 20))
+                .font(.system(size: 18))
                 .foregroundStyle(granted ? DeskTheme.success : DeskTheme.warning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .medium))
-                Text(detail).font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if !granted {
-                Button("Fix…", action: action).controlSize(.large)
+                Button("Fix…", action: action)
                     .help("Removes Desk's old entry and asks your Mac again")
             }
         }
-    }
-}
-
-struct ConnectedCard: View {
-    @EnvironmentObject var host: HostController
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "Connected now", systemImage: "iphone.radiowaves.left.and.right")
-            ForEach(host.sessions) { s in SessionRow(session: s) }
-        }
-        .deskCard()
-    }
-}
-
-struct SessionRow: View {
-    @ObservedObject var session: HostSession
-    var body: some View {
-        HStack {
-            Image(systemName: "iphone").font(.system(size: 18)).foregroundStyle(DeskTheme.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.deviceName).font(.system(size: 14, weight: .medium))
-                Text(session.connectedAt.map { "Since \($0.formatted(date: .omitted, time: .shortened)) · \(session.framesSent) frames" } ?? "Securing connection…")
-                    .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-            }
-            Spacer()
-            Button("Disconnect") { session.disconnect() }
-        }
-    }
-}
-
-struct TrustedCard: View {
-    @EnvironmentObject var host: HostController
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "Trusted iPhones", systemImage: "checkmark.shield")
-            if host.trusted.isEmpty {
-                Text("No iPhones yet. Pair one with the code above.")
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-            }
-            ForEach(host.trusted) { d in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(d.name).font(.system(size: 14, weight: .medium))
-                        Text("Paired \(d.pairedAt.formatted(date: .abbreviated, time: .omitted))" +
-                             (d.lastSeen.map { " · last used \($0.formatted(.relative(presentation: .named)))" } ?? ""))
-                            .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-                    }
-                    Spacer()
-                    Button("Remove", role: .destructive) { host.forget(d) }
-                }
-            }
-        }
-        .deskCard()
-    }
-}
-
-struct SettingsCard: View {
-    @EnvironmentObject var host: HostController
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "Settings", systemImage: "gearshape")
-            Toggle(isOn: $host.allowAICommands) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Let Geek Squad run commands").font(.system(size: 14))
-                    Text("Each command is approved on your iPhone first. Dangerous ones are always blocked.")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Picker(selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
-                    ForEach(AwakeMode.allCases) { m in Text(m.menuTitle).tag(m) }
-                } label: {
-                    Text("Keep this Mac awake").font(.system(size: 14))
-                }
-                Text(host.awakeMode.detail).font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-            }
-            Toggle(isOn: $host.startAtLogin) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Start Desk at login").font(.system(size: 14))
-                    Text("So your iPhone can reach this Mac after a restart.")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-                }
-            }
-            Toggle(isOn: $host.publishDeskID) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Find this Mac by Desk ID").font(.system(size: 14))
-                    Text("Publishes this Mac's addresses so your iPhone can find it from anywhere (with Tailscale).")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
-                }
-            }
-        }
-        .toggleStyle(.switch)
-        .deskCard()
-    }
-}
-
-struct ActivityCard: View {
-    @EnvironmentObject var host: HostController
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle(title: "Activity", systemImage: "list.bullet.rectangle")
-            if host.activity.isEmpty {
-                Text("Connections and Geek Squad commands show up here.")
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-            }
-            ForEach(host.activity.prefix(30)) { a in
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: a.ok ? "checkmark.circle" : "xmark.octagon")
-                        .foregroundStyle(a.ok ? DeskTheme.success : DeskTheme.danger)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(a.title) · \(a.device)").font(.system(size: 13, weight: .medium))
-                        if !a.detail.isEmpty {
-                            Text(a.detail).font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(DeskTheme.textSecondary).lineLimit(3).textSelection(.enabled)
-                        }
-                    }
-                    Spacer()
-                    Text(a.date.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 11)).foregroundStyle(DeskTheme.textTertiary)
-                }
-            }
-        }
-        .deskCard()
     }
 }

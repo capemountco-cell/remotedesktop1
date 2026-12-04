@@ -150,13 +150,14 @@ struct PhoneAppCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardTitle(title: "Desk on iPhone", systemImage: "iphone")
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(subtitleColor)
-                        .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Image(systemName: "iphone.gen3").font(.system(size: 17))
+                    .foregroundStyle(DeskTheme.accent).frame(width: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(subtitleColor)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if installer.phase == .working {
@@ -166,44 +167,39 @@ struct PhoneAppCard: View {
                         if installer.hasInstalled && installer.hasPassword && installer.knownDeviceReachable { installer.install() }
                         else { showInstall = true }
                     }
-                    .controlSize(.large)
                 }
             }
-            if installer.hasInstalled {
-                Toggle("Renew and update automatically", isOn: $installer.autoKeep)
-                    .font(.system(size: 12))
-                    .help("When your iPhone is reachable, Desk re-signs itself before the 7 days run out and installs new versions.")
-            }
         }
-        .deskCard()
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
         .sheet(isPresented: $showInstall) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Put Desk on your iPhone").font(.title2.weight(.bold))
                 PhoneInstallPanel(onFinished: { showInstall = false })
                 HStack { Spacer(); Button("Close") { showInstall = false }.keyboardShortcut(.cancelAction) }
             }
-            .padding(24)
-            .frame(width: 440)
+            .padding(20)
+            .frame(width: 340)
             .preferredColorScheme(.dark)
             .phoneCodeSheet()
         }
     }
 
     private var title: String {
-        guard installer.hasInstalled else { return "Get Desk on your iPhone" }
-        return "Desk \(installer.installedVersion ?? "") on \(installer.installedDeviceName ?? "your iPhone")"
+        guard installer.hasInstalled else { return "Desk on iPhone" }
+        return "Desk on \(installer.installedDeviceName ?? "your iPhone")"
     }
 
     private var subtitle: String {
         if installer.phase == .working { return installer.status }
         guard installer.hasInstalled, let expires = installer.expiresAt else {
-            return "Install it from this Mac with your Apple ID. No App Store or extra apps needed."
+            return "Install it from this Mac. No App Store needed."
         }
         if expires < Date() { return "Signing ran out. Connect your iPhone and click Renew." }
-        if installer.updateAvailable { return "A new version is ready. It installs the next time your iPhone is reachable." }
+        if installer.updateAvailable { return "Update ready. Installs when your iPhone is nearby." }
         let days = max(0, Int(expires.timeIntervalSinceNow / 86_400))
-        let renew = installer.autoKeep ? "Renews automatically" : "Renew"
-        return "\(renew) before it expires in \(days) day\(days == 1 ? "" : "s")."
+        let version = installer.installedVersion.map { "Version \($0) · " } ?? ""
+        return installer.autoKeep ? "\(version)renews by itself" : "\(version)expires in \(days) day\(days == 1 ? "" : "s")"
     }
 
     private var subtitleColor: Color {
@@ -243,8 +239,8 @@ struct PhoneCodeSheet: View {
                     .disabled(code.filter(\.isNumber).count != 6)
             }
         }
-        .padding(24)
-        .frame(width: 380)
+        .padding(20)
+        .frame(width: 340)
         .preferredColorScheme(.dark)
     }
 

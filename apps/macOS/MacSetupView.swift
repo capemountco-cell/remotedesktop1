@@ -17,15 +17,15 @@ struct MacSetupView: View {
     }
 
     var body: some View {
-        VStack(spacing: 24) {
-            HStack(spacing: 10) {
+        VStack(spacing: 16) {
+            HStack(spacing: 8) {
                 ForEach(0..<4) { i in
                     Capsule().fill(i <= step ? DeskTheme.accent : DeskTheme.panelRaised)
-                        .frame(width: i == step ? 36 : 12, height: 12)
+                        .frame(width: i == step ? 24 : 8, height: 8)
                 }
             }
             .accessibilityLabel("Step \(step + 1) of 4")
-            .padding(.top, 28)
+            .padding(.top, 36)
 
             ScrollView {
             Group {
@@ -36,34 +36,31 @@ struct MacSetupView: View {
                 default: scan
                 }
             }
-            .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
             .animation(.easeInOut, value: step)
             }
 
             Spacer(minLength: 0)
-            Button("Show all settings") { onDone() }
-                .buttonStyle(.link).font(.title3)
-                .padding(.bottom, 20)
+            Button("Skip setup") { onDone() }
+                .buttonStyle(.link)
+                .padding(.bottom, 16)
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.background)
         .foregroundStyle(DeskTheme.textPrimary)
     }
 
     private var phone: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "iphone.gen3").font(.system(size: 64)).foregroundStyle(DeskTheme.accent)
-                .accessibilityHidden(true)
-            Text("First, put Desk on your iPhone").font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
-            Text("This Mac installs it for you. Sign in with your Apple ID and plug in your iPhone.")
-                .font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+        VStack(spacing: 12) {
+            Text("First, put Desk on your iPhone").font(.system(.title, design: .serif)).multilineTextAlignment(.center)
+            Text("This Mac installs it for you.")
+                .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             PhoneInstallPanel(onFinished: { phoneStepDone = true })
-                .padding(20)
+                .padding(14)
                 .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
             Button("Desk is already on my iPhone") { phoneStepDone = true }
-                .buttonStyle(.link).font(.title3)
+                .buttonStyle(.link)
         }
     }
 
@@ -93,18 +90,18 @@ struct MacSetupView: View {
     }
 
     private var scan: some View {
-        VStack(spacing: 18) {
-            Text("All set! Now scan this with your iPhone")
-                .font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
+        VStack(spacing: 14) {
+            Text("All set! Scan this with your iPhone")
+                .font(.system(.title, design: .serif)).multilineTextAlignment(.center)
             Text("Open Desk on your iPhone and tap **Open the camera**.")
-                .font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+                .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             QRCodeView(text: host.pairingPayload.url.absoluteString)
-                .frame(width: 260, height: 260)
-                .padding(16)
+                .frame(width: 200, height: 200)
+                .padding(14)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityLabel("Pairing code picture")
-            Text("Or type: Desk ID \(DeskID.format(host.deskID)) · code \(PairCode.format(host.pairCode))")
-                .font(.system(.title3, design: .monospaced)).textSelection(.enabled)
+            Text("Desk ID \(DeskID.format(host.deskID)) · code \(PairCode.format(host.pairCode))")
+                .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                 .foregroundStyle(DeskTheme.textSecondary)
         }
         .onChange(of: host.trusted.count) { _, n in if n > 0 { onDone() } }
@@ -132,19 +129,20 @@ private struct SetupStep<Footer: View>: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: icon).font(.system(size: 64)).foregroundStyle(DeskTheme.accent)
+            Image(systemName: icon).font(.system(size: 40)).foregroundStyle(DeskTheme.accent)
                 .accessibilityHidden(true)
-            Text(title).font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
-            Text(detail).font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+            Text(title).font(.system(.title, design: .serif)).multilineTextAlignment(.center)
+            Text(detail).font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: action) {
-                Text(button).font(.title3.weight(.semibold)).frame(minWidth: 280, minHeight: 44)
+                Text(button).font(.headline).frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.extraLarge)
             footer()
-            Label("Desk checks by itself. This page moves on as soon as it's on.", systemImage: "checkmark.circle")
-                .font(.body).foregroundStyle(DeskTheme.textTertiary)
+            Label("This page moves on by itself once it's on.", systemImage: "checkmark.circle")
+                .font(.callout).foregroundStyle(DeskTheme.textTertiary)
+                .multilineTextAlignment(.center)
         }
     }
 }

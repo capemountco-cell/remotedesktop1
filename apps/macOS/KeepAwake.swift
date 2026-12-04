@@ -16,6 +16,16 @@ enum AwakeMode: String, CaseIterable, Identifiable {
         }
     }
 
+    /// For the compact picker in Desk's window.
+    var shortTitle: String {
+        switch self {
+        case .off: return "Off"
+        case .system: return "System"
+        case .systemAndDisplay: return "System + display"
+        case .lidClosed: return "Lid closed too"
+        }
+    }
+
     var statusText: String {
         switch self {
         case .off: return "Off"

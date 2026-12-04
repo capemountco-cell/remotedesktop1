@@ -10,11 +10,17 @@ struct DeskHostApp: App {
         Window("Desk", id: "main") {
             HostMainView()
                 .environmentObject(host)
-                .frame(minWidth: 460, idealWidth: 480, minHeight: 640)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
+        Settings {
+            HostSettingsView()
+                .environmentObject(host)
+                .preferredColorScheme(.dark)
+        }
 
         MenuBarExtra {
             MenuBarContent().environmentObject(host)
@@ -61,6 +67,8 @@ struct MenuBarContent: View {
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }
+        SettingsLink { Text("Settings…") }
+            .keyboardShortcut(",")
         Button("New Pairing Code") { host.rotateCode() }
         if !host.sessions.isEmpty {
             Button("Disconnect All") { host.sessions.forEach { $0.disconnect() } }
