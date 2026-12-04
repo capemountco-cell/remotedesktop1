@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Live session. Portrait: top bar, the Mac screen, app dock, shortcut keys, then Touch / Trackpad or the keyboard.
+/// Live session. Portrait: top bar, the Mac screen, app dock, shortcut keys, then the trackpad in the room left over, or the keyboard.
 /// Landscape: the screen fills the phone with a floating bar; tap the screen to click.
 struct SessionView: View {
     @ObservedObject var session: SessionController
@@ -90,19 +90,16 @@ struct SessionView: View {
     // MARK: Layouts
 
     /// Portrait, as in the regular-iPhone design: top bar, the Mac screen as large as it fits,
-    /// the app dock, shortcut keys, then Touch / Trackpad (or the Mac keyboard).
+    /// the app dock, shortcut keys, then the trackpad in any room left over (or the Mac keyboard).
     private func portraitLayout(_ geo: GeometryProxy) -> some View {
         let aspect = session.frameSize.height / max(session.frameSize.width, 1)
         let chrome: CGFloat = 52 + 58 + 52          // top bar, dock, shortcut keys
-        let bottom: CGFloat
-        switch (panel, inputMode) {
-        case (.keyboard, _): bottom = max(250, geo.size.height * 0.36)
-        case (_, .trackpad): bottom = max(220, geo.size.height * 0.34)
-        case (_, .touch): bottom = 64             // just the Touch / Trackpad switch
-        }
-        let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - bottom - 12))
-        // The most room the screen gets (touch mode): the iPhone-sized display is made this exact shape.
-        let touchArea = CGSize(width: geo.size.width - 12, height: geo.size.height - chrome - 64 - 12)
+        // The screen is always touchable, so it gets all the room it can use; the trackpad fills whatever is left
+        // (a wide Mac display on a tall phone), and the Mac keyboard takes the bottom when it's open.
+        let keyboard: CGFloat = panel == .keyboard ? max(250, geo.size.height * 0.36) : 0
+        let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - keyboard - 12))
+        // The most room the screen can get: the iPhone-sized display is made this exact shape.
+        let touchArea = CGSize(width: geo.size.width - 12, height: geo.size.height - chrome - 12)
         return VStack(spacing: 0) {
             SessionTopBar(session: session, onDone: close, onMore: { showSettings = true })
             ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
@@ -116,7 +113,9 @@ struct SessionView: View {
                 if panel == .keyboard {
                     MacKeyboardView(session: session).padding(.horizontal, 6)
                 } else {
-                    InputArea(session: session, mode: $inputModeRaw)
+                    GeometryReader { g in
+                        if g.size.height >= 110 { TrackpadWell(session: session) }
+                    }
                 }
             }
             .frame(maxHeight: .infinity)
@@ -128,8 +127,6 @@ struct SessionView: View {
         .onChange(of: touchArea) { _, a in session.portraitScreenArea = a }
     }
 
-    private var inputMode: InputMode { InputMode(rawValue: inputModeRaw) ?? .touch }
-    @AppStorage("session.inputMode") private var inputModeRaw = InputMode.touch.rawValue
     @State private var showLandscapeTrackpad = false
 
     /// Landscape: the Mac edge to edge, with Done, the dock and trackpad / keyboard along the bottom.
@@ -177,8 +174,6 @@ struct SessionView: View {
         }
     }
 }
-
-enum InputMode: String { case touch, trackpad }
 
 /// Done · Mac name with live latency · iPhone-sized screen · more.
 struct SessionTopBar: View {
@@ -231,32 +226,6 @@ struct SessionTopBar: View {
     private var dotColor: Color {
         guard let ms = session.latencyMs else { return DeskTheme.textSecondary }
         return ms < 60 ? DeskTheme.success : ms < 150 ? DeskTheme.warning : DeskTheme.danger
-    }
-}
-
-/// Touch the screen / Trackpad switch, with the trackpad under it when chosen (or when there's room for it).
-struct InputArea: View {
-    let session: SessionController
-    @Binding var mode: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Picker("Input", selection: $mode) {
-                Text("Touch the screen").tag(InputMode.touch.rawValue)
-                Text("Trackpad").tag(InputMode.trackpad.rawValue)
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            GeometryReader { g in
-                if mode == InputMode.trackpad.rawValue || g.size.height > 110 {
-                    TrackpadWell(session: session)
-                } else {
-                    Text("Tap anything on the screen above. Pinch to zoom.")
-                        .font(.footnote).foregroundStyle(DeskTheme.textTertiary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-        }
     }
 }
 
