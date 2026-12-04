@@ -38,6 +38,14 @@ function elevenKey() {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method === "GET") {
+    // Stripe Checkout sends the buyer here; bounce them back into the Desk app.
+    const ret = new URL(req.url).searchParams.get("return");
+    if (ret === "success" || ret === "cancel") {
+      return new Response(null, { status: 302, headers: { Location: `desk://checkout?result=${ret}` } });
+    }
+    return json({ error: "method_not_allowed" }, 405);
+  }
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   let body: Record<string, unknown>;
   try {
@@ -52,7 +60,8 @@ Deno.serve(async (req) => {
           ok: true,
           openai: Boolean(openaiKey()),
           elevenlabs: Boolean(elevenKey()),
-          voice_secret_names: Object.keys(Deno.env.toObject()).filter((k) => /ELEVEN|XI_/i.test(k)),
+          stripe: Boolean(Deno.env.get("STRIPE_SECRET_KEY")),
+          secret_names: Object.keys(Deno.env.toObject()).filter((k) => !/^(SUPABASE_|DENO|PATH|HOME|SB_|HOSTNAME)/.test(k)).sort(),
           model: OPENAI_MODEL,
         });
       case "register":
@@ -65,6 +74,20 @@ Deno.serve(async (req) => {
         return await speak(body);
       case "release_upload":
         return await releaseUpload(body);
+      case "pricing":
+        return json(await pricing());
+      case "account_create":
+        return await accountCreate(body);
+      case "entitlement":
+        return await entitlement(body);
+      case "checkout":
+        return await checkout(body);
+      case "portal":
+        return await portal(body);
+      case "link_code_create":
+        return await linkCodeCreate(body);
+      case "link_code_redeem":
+        return await linkCodeRedeem(body);
       default:
         return json({ error: "unknown_action" }, 400);
     }
@@ -273,6 +296,266 @@ async function speak(b: Record<string, unknown>) {
   return json({ audio_mp3: btoa(bin) });
 }
 
+
+// ---------- Billing (Stripe) ----------
+// Desk Unlimited: $4.99/month or $29.99/year with a 4-day free trial, or a $0.99 24-hour pass.
+// One account works on unlimited devices. Promotions (e.g. Black Friday 50% off) apply to
+// subscriptions automatically, no code needed.
+
+const PLANS = {
+  monthly: { lookup: "desk_unlimited_monthly", amount: 499, interval: "month", name: "Desk Unlimited (monthly)" },
+  annual: { lookup: "desk_unlimited_annual", amount: 2999, interval: "year", name: "Desk Unlimited (annual)" },
+  day: { lookup: "desk_pass_24h", amount: 99, interval: null, name: "Desk 24-hour pass" },
+} as const;
+type PlanKey = keyof typeof PLANS;
+const TRIAL_DAYS = 4;
+
+async function stripe(path: string, form?: Record<string, string>, method?: string) {
+  const key = Deno.env.get("STRIPE_SECRET_KEY");
+  if (!key) throw new Error("stripe_not_configured");
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method: method ?? (form ? "POST" : "GET"),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: form ? new URLSearchParams(form).toString() : undefined,
+  });
+  const data = await r.json();
+  if (!r.ok) {
+    const err = new Error(`stripe ${r.status}: ${data?.error?.message ?? "error"}`) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return data;
+}
+
+async function currentPromo() {
+  const rows = await rest("desk_promo?id=eq.1&select=label,percent_off,starts_at,ends_at");
+  const p = Array.isArray(rows) ? rows[0] : null;
+  if (!p) return null;
+  const now = Date.now();
+  if (now < Date.parse(p.starts_at) || now > Date.parse(p.ends_at)) return null;
+  return { label: p.label as string, percent_off: p.percent_off as number, ends_at: p.ends_at as string };
+}
+
+async function pricing() {
+  const promo = await currentPromo();
+  const price = (k: PlanKey) => {
+    const base = PLANS[k].amount;
+    const sale = promo && k !== "day" ? Math.round(base * (100 - promo.percent_off) / 100) : base;
+    return { plan: k, amount_cents: base, sale_cents: sale, interval: PLANS[k].interval };
+  };
+  return { plans: [price("annual"), price("monthly"), price("day")], trial_days: TRIAL_DAYS, promo };
+}
+
+async function priceID(k: PlanKey) {
+  const p = PLANS[k];
+  const found = await stripe(`prices?lookup_keys[]=${p.lookup}&active=true&limit=1`);
+  if (found.data?.length) return found.data[0].id as string;
+  const form: Record<string, string> = {
+    currency: "usd",
+    unit_amount: String(p.amount),
+    lookup_key: p.lookup,
+    "product_data[name]": p.name,
+  };
+  if (p.interval) form["recurring[interval]"] = p.interval;
+  return (await stripe("prices", form)).id as string;
+}
+
+async function promoCoupon(percent: number) {
+  const id = `DESK_PROMO_${percent}`;
+  try {
+    await stripe(`coupons/${id}`);
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+    await stripe("coupons", { id, percent_off: String(percent), duration: "once", name: `${percent}% off` });
+  }
+  return id;
+}
+
+function randomToken() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c] ?? "");
+}
+
+async function newToken(accountId: string, deviceName: string) {
+  const token = randomToken();
+  await rest("desk_account_tokens", "POST", {
+    token_hash: await sha256(token),
+    account_id: accountId,
+    device_name: deviceName.slice(0, 64),
+  });
+  return token;
+}
+
+async function accountCreate(b: Record<string, unknown>) {
+  const rows = await rest("desk_accounts", "POST", {}, "return=representation");
+  const id = rows[0].id as string;
+  const token = await newToken(id, String(b.device_name ?? "iPhone"));
+  return json({ account_id: id, token });
+}
+
+type Account = {
+  id: string; stripe_customer_id: string | null; email: string | null; plan: string | null; sub_status: string | null;
+  sub_period_end: string | null; pass_expires_at: string | null; trial_used: boolean; checked_at: string | null;
+};
+
+async function authAccount(b: Record<string, unknown>): Promise<Account | null> {
+  const token = String(b.token ?? "");
+  if (token.length < 20) return null;
+  const hash = await sha256(token);
+  const t = await rest(`desk_account_tokens?token_hash=eq.${hash}&select=account_id`);
+  if (!Array.isArray(t) || !t.length) return null;
+  const a = await rest(`desk_accounts?id=eq.${t[0].account_id}&select=*`);
+  rest(`desk_account_tokens?token_hash=eq.${hash}`, "PATCH", { last_used_at: new Date().toISOString() }).catch(() => {});
+  return Array.isArray(a) && a.length ? a[0] : null;
+}
+
+/// Pulls the latest subscription + any paid 24h passes from Stripe (no webhook needed).
+async function syncFromStripe(a: Account): Promise<Account> {
+  if (!a.stripe_customer_id) return a;
+  const subs = await stripe(`subscriptions?customer=${a.stripe_customer_id}&status=all&limit=10`);
+  const live = (subs.data ?? []).find((s: { status: string }) => ["trialing", "active", "past_due"].includes(s.status)) ??
+    (subs.data ?? [])[0];
+  const patch: Record<string, unknown> = { checked_at: new Date().toISOString() };
+  if (live) {
+    const item = live.items?.data?.[0];
+    const end = live.current_period_end ?? item?.current_period_end;
+    patch.sub_status = live.status;
+    patch.sub_period_end = end ? new Date(end * 1000).toISOString() : null;
+    patch.plan = item?.price?.recurring?.interval === "year" ? "annual" : "monthly";
+    if (live.trial_start) patch.trial_used = true;
+  }
+  const sessions = await stripe(`checkout/sessions?customer=${a.stripe_customer_id}&limit=20`);
+  for (const s of sessions.data ?? []) {
+    if (s.mode === "payment" && s.payment_status === "paid" && s.metadata?.desk_plan === "day") {
+      await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_credit_pass`, {
+        method: "POST",
+        headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_session: s.id, p_account: a.id }),
+      });
+    }
+    if (!a.email && s.customer_details?.email) patch.email = s.customer_details.email;
+  }
+  const rows = await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", patch, "return=representation");
+  return rows[0];
+}
+
+function entitlementOf(a: Account) {
+  const now = Date.now();
+  const subActive = ["trialing", "active", "past_due"].includes(a.sub_status ?? "") &&
+    (!a.sub_period_end || Date.parse(a.sub_period_end) > now - 3 * 86400_000);
+  const passActive = a.pass_expires_at && Date.parse(a.pass_expires_at) > now;
+  let kind = "none", ends_at: string | null = null;
+  if (subActive) {
+    kind = a.sub_status === "trialing" ? "trial" : "subscription";
+    ends_at = a.sub_period_end;
+  } else if (passActive) {
+    kind = "pass";
+    ends_at = a.pass_expires_at;
+  }
+  return {
+    active: kind !== "none",
+    kind,
+    plan: a.plan,
+    status: a.sub_status,
+    ends_at,
+    pass_expires_at: a.pass_expires_at,
+    trial_available: !a.trial_used,
+    email: a.email,
+    has_billing: Boolean(a.stripe_customer_id),
+  };
+}
+
+async function entitlement(b: Record<string, unknown>) {
+  let a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  const fresh = b.fresh === true;
+  const stale = !a.checked_at || Date.now() - Date.parse(a.checked_at) > (fresh ? 0 : 5 * 60_000);
+  if (stale) {
+    try { a = await syncFromStripe(a); } catch (e) { console.error("stripe sync failed", e); }
+  }
+  return json({ entitlement: entitlementOf(a), pricing: await pricing() });
+}
+
+async function checkout(b: Record<string, unknown>) {
+  const a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  const plan = String(b.plan ?? "") as PlanKey;
+  if (!(plan in PLANS)) return json({ error: "bad_plan" }, 400);
+  let customer = a.stripe_customer_id;
+  if (!customer) {
+    customer = (await stripe("customers", { "metadata[desk_account]": a.id, description: "Desk account" })).id as string;
+    await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { stripe_customer_id: customer });
+  }
+  const back = `${SUPABASE_URL}/functions/v1/desk-api?return=`;
+  const form: Record<string, string> = {
+    customer: customer!,
+    client_reference_id: a.id,
+    "line_items[0][price]": await priceID(plan),
+    "line_items[0][quantity]": "1",
+    "metadata[desk_account]": a.id,
+    "metadata[desk_plan]": plan,
+    success_url: `${back}success`,
+    cancel_url: `${back}cancel`,
+    "customer_update[address]": "auto",
+  };
+  if (plan === "day") {
+    form.mode = "payment";
+    form["payment_intent_data[description]"] = "Desk 24-hour pass, unlimited devices";
+  } else {
+    form.mode = "subscription";
+    form["subscription_data[metadata][desk_account]"] = a.id;
+    if (!a.trial_used) form["subscription_data[trial_period_days]"] = String(TRIAL_DAYS);
+    const promo = await currentPromo();
+    if (promo) form["discounts[0][coupon]"] = await promoCoupon(promo.percent_off);
+    else form.allow_promotion_codes = "true";
+  }
+  const session = await stripe("checkout/sessions", form);
+  await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { checked_at: null });
+  return json({ url: session.url });
+}
+
+async function portal(b: Record<string, unknown>) {
+  const a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  if (!a.stripe_customer_id) return json({ error: "no_billing" }, 404);
+  try {
+    const s = await stripe("billing_portal/sessions", {
+      customer: a.stripe_customer_id,
+      return_url: `${SUPABASE_URL}/functions/v1/desk-api?return=cancel`,
+    });
+    return json({ url: s.url });
+  } catch (e) {
+    return json({ error: "portal_unavailable", detail: String(e).slice(0, 160) }, 502);
+  }
+}
+
+async function linkCodeCreate(b: Record<string, unknown>) {
+  const a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  const code = String(n[0] % 1_000_000).padStart(6, "0");
+  const expires = new Date(Date.now() + 10 * 60_000).toISOString();
+  await rest(`desk_link_codes?account_id=eq.${a.id}`, "DELETE");
+  await rest("desk_link_codes", "POST", { code, account_id: a.id, expires_at: expires });
+  return json({ code, expires_at: expires });
+}
+
+async function linkCodeRedeem(b: Record<string, unknown>) {
+  const code = String(b.code ?? "").replace(/\D/g, "");
+  if (code.length !== 6) return json({ error: "bad_code" }, 400);
+  const device = String(b.device_id ?? "");
+  if (device.length < 8 || !(await bump(`link:${device}`, 20))) return json({ error: "too_many_attempts" }, 429);
+  const rows = await rest(`desk_link_codes?code=eq.${code}&select=account_id,expires_at`);
+  if (!Array.isArray(rows) || !rows.length || Date.parse(rows[0].expires_at) < Date.now()) {
+    return json({ error: "code_not_found" }, 404);
+  }
+  await rest(`desk_link_codes?code=eq.${code}`, "DELETE");
+  const token = await newToken(rows[0].account_id, String(b.device_name ?? "iPhone"));
+  return json({ account_id: rows[0].account_id, token });
+}
+
 // ---------- Release uploads ----------
 
 async function releaseUpload(b: Record<string, unknown>) {
@@ -298,11 +581,11 @@ async function releaseUpload(b: Record<string, unknown>) {
 
 // ---------- helpers ----------
 
-async function bump(device: string) {
+async function bump(device: string, limit = DAILY_AI_LIMIT) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_ai_bump`, {
     method: "POST",
     headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_device: device, p_limit: DAILY_AI_LIMIT }),
+    body: JSON.stringify({ p_device: device, p_limit: limit }),
   });
   if (!r.ok) return true; // never block support because the counter is down
   return (await r.json()) === true;

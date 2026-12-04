@@ -48,7 +48,7 @@ public struct SecureBox {
     public mutating func seal(_ plaintext: Data) throws -> Data {
         let box = try ChaChaPoly.seal(plaintext, using: key, nonce: try nonce(counter))
         counter += 1
-        return box.ciphertext + box.tag
+        return Data(box.ciphertext) + Data(box.tag) // fresh, zero-based buffer
     }
 
     public mutating func open(_ sealed: Data) throws -> Data {
