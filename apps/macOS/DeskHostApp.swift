@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HostController.shared.start()
         // Keeps Desk on the iPhone signed and up to date while this Mac app runs.
         Task { @MainActor in PhoneInstaller.shared.start() }
+        StatusItemHighlight.disable()
     }
 
     // Keep serving iPhones after the window is closed; the menu bar item stays.
@@ -123,4 +124,61 @@ enum MenuBarIcon {
     }()
 
     static func image(connected: Bool) -> NSImage { connected ? connectedImage : glyph }
+}
+
+/// macOS draws its own pressed capsule behind a menu bar item while its menu is open. Around the green
+/// connected pill that shows as a second, offset rectangle, so Desk's item never shows the pressed state.
+/// SwiftUI's MenuBarExtra doesn't expose its status item, so find its button in the menu bar window.
+enum StatusItemHighlight {
+    private static var guardian: HighlightGuard?
+
+    static func disable(attempt: Int = 0) {
+        if guardian == nil, let button = findButton() {
+            guardian = HighlightGuard(button)
+            return
+        }
+        guard guardian == nil, attempt < 30 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { disable(attempt: attempt + 1) }
+    }
+
+    private static func findButton() -> NSStatusBarButton? {
+        for window in NSApp.windows where String(describing: type(of: window)).contains("StatusBar") {
+            if let b = search(window.contentView) { return b }
+        }
+        return nil
+    }
+
+    private static func search(_ view: NSView?) -> NSStatusBarButton? {
+        guard let view else { return nil }
+        if let b = view as? NSStatusBarButton { return b }
+        for sub in view.subviews { if let b = search(sub) { return b } }
+        return nil
+    }
+}
+
+final class HighlightGuard: NSObject {
+    private weak var button: NSStatusBarButton?
+    private var resetting = false
+
+    init(_ button: NSStatusBarButton) {
+        self.button = button
+        super.init()
+        (button.cell as? NSButtonCell)?.highlightsBy = []
+        button.addObserver(self, forKeyPath: "highlighted", options: [.new], context: nil)
+        button.cell?.addObserver(self, forKeyPath: "highlighted", options: [.new], context: nil)
+    }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                               change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        guard !resetting, let button, button.isHighlighted || (button.cell?.isHighlighted ?? false) else { return }
+        resetting = true
+        button.highlight(false)
+        button.needsDisplay = true
+        resetting = false
+    }
+
+    deinit {
+        button?.removeObserver(self, forKeyPath: "highlighted")
+        button?.cell?.removeObserver(self, forKeyPath: "highlighted")
+    }
 }
