@@ -59,6 +59,10 @@ struct SessionView: View {
         .animation(.easeOut(duration: 0.2), value: session.notice)
         .sheet(isPresented: $showSettings) {
             SessionSettingsView(session: session, onDisconnect: close)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(DeskTheme.panel)
         }
         .sheet(isPresented: $showGeek) {
             GeekSquadView(session: session)

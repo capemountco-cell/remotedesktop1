@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// In-session settings, laid out like the reference (dark grouped list, Done at top right).
+/// In-session settings: a sheet you pull up from half height or swipe down to dismiss.
+/// The things you reach for mid-session are tiles at the top; everything else folds away.
 struct SessionSettingsView: View {
     @ObservedObject var session: SessionController
     let onDisconnect: () -> Void
@@ -15,98 +16,51 @@ struct SessionSettingsView: View {
     @AppStorage(Prefs.shareScreenWithAI) private var shareScreen = true
     @AppStorage(Prefs.phoneDisplay) private var phoneDisplay = false
     @State private var confirmSleep = false
+    @State private var open: SettingsSection?
+
+    enum SettingsSection: Hashable { case display, input, geek, about }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("Connection") {
-                    LabeledContent {
-                        Text(session.mac.name).foregroundStyle(DeskTheme.textSecondary)
-                    } label: { Label("Your Mac", systemImage: session.mac.symbol) }
-                    NavigationLink {
-                        ConnectionCheckView(session: session)
-                    } label: { Label("Connection check", systemImage: "waveform.path.ecg") }
-                    Picker(selection: $qualityPreset) {
-                        ForEach(Array(StreamSettings.presets.enumerated()), id: \.offset) { i, p in Text(p.name).tag(i) }
-                    } label: { Label("Picture quality", systemImage: "sparkles.tv") }
-                    .onChange(of: qualityPreset) { _, _ in session.applyQualityPreset() }
-                }
-
-                Section {
-                    LabeledContent("Mac model", value: session.welcome?.macModel ?? "—")
-                    LabeledContent("macOS", value: session.welcome?.osVersion ?? "—")
-                    LabeledContent("Desk on this Mac", value: session.welcome?.appVersion ?? "—")
-                    LabeledContent("Desk ID", value: DeskID.format(session.mac.deskID))
-                } header: { Text("Mac companion") } footer: {
-                    Text("Get Desk for Mac at desk website › Download.")
-                }
-
-                Section("Display") {
-                    Picker(selection: $fillScreen) {
-                        Text("Fit screen").tag(false)
-                        Text("Fill screen").tag(true)
-                    } label: { Label("Scaling", systemImage: "rectangle.expand.vertical") }
-                    Toggle(isOn: $phoneDisplay) { Label("iPhone-sized display", systemImage: "rectangle.on.rectangle") }
-                        .onChange(of: phoneDisplay) { _, on in session.setPhoneDisplay(on) }
-                    if session.displays.count > 1 {
-                        ForEach(session.displays) { d in
-                            Button {
-                                session.send(.selectDisplay(id: d.id))
-                            } label: {
-                                HStack {
-                                    Label("\(d.name) \(d.width)×\(d.height)", systemImage: d.isVirtual ? "iphone" : "display")
-                                    Spacer()
-                                    if d.id == session.activeDisplay { Image(systemName: "checkmark").foregroundStyle(DeskTheme.accent) }
-                                }
-                            }
-                            .foregroundStyle(DeskTheme.textPrimary)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    actionTiles
+                    qualityPicker
+                    VStack(spacing: 0) {
+                        FoldRow(title: "Display", summary: displaySummary, symbol: "display", tint: DeskTheme.accent,
+                                isOpen: binding(.display)) { displayBody }
+                        RowDivider()
+                        FoldRow(title: "Trackpad & keyboard", summary: inputSummary, symbol: "rectangle.and.hand.point.up.left",
+                                tint: Color(red: 0.37, green: 0.36, blue: 0.90), isOpen: binding(.input)) { inputBody }
+                        RowDivider()
+                        FoldRow(title: "Geek Squad", summary: geekSummary, symbol: "sparkles", tint: DeskTheme.geek,
+                                isOpen: binding(.geek)) { geekBody }
+                        RowDivider()
+                        FoldRow(title: "About this Mac", summary: aboutSummary, symbol: "info.circle", tint: Color.gray,
+                                isOpen: binding(.about)) { aboutBody }
                     }
-                }
+                    .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                Section("Trackpad & keyboard") {
-                    VStack(alignment: .leading) {
-                        Label("Pointer speed", systemImage: "cursorarrow.motionlines")
-                        Slider(value: $sensitivity, in: 0.5...3) { Text("Pointer speed") }
-                    }
-                    Toggle(isOn: $naturalScroll) { Label("Natural scrolling", systemImage: "arrow.up.and.down") }
-                    Toggle(isOn: $haptics) { Label("Haptic clicks", systemImage: "hand.tap") }
-                    Toggle(isOn: $hardwareKeyboard) { Label("Send hardware keyboard to Mac", systemImage: "keyboard") }
-                }
-
-                Section("Clipboard") {
-                    Button { session.sendClipboard() } label: { Label("Send iPhone clipboard to Mac", systemImage: "arrow.up.doc.on.clipboard") }
-                    Button { session.send(.clipboardRequest) } label: { Label("Copy Mac clipboard to iPhone", systemImage: "arrow.down.doc") }
-                }
-
-                Section("Power") {
-                    Button { session.send(.power(.lock)) } label: { Label("Lock screen", systemImage: "lock") }
-                    Button { session.send(.power(.displayOff)) } label: { Label("Turn display off", systemImage: "display") }
-                    Button { session.send(.power(.wakeDisplay)) } label: { Label("Wake display", systemImage: "sun.max") }
-                    Button(role: .destructive) { confirmSleep = true } label: { Label("Sleep Mac", systemImage: "moon.zzz") }
-                }
-
-                Section("Geek Squad") {
-                    Toggle(isOn: $voiceReplies) { Label("Speak replies", systemImage: "speaker.wave.2") }
-                    Toggle(isOn: $shareScreen) { Label("Share my screen with Geek Squad", systemImage: "eye") }
-                }
-
-                Section {
                     Button(role: .destructive) {
                         dismiss()
                         onDisconnect()
-                    } label: { Label("Disconnect", systemImage: "xmark.circle") }
+                    } label: {
+                        Text("Disconnect")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(DeskTheme.danger)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 6)
-                }
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(DeskTheme.panel)
+            .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog("Put \(session.mac.name) to sleep?", isPresented: $confirmSleep, titleVisibility: .visible) {
                 Button("Sleep", role: .destructive) {
                     session.send(.power(.sleep))
@@ -118,6 +72,282 @@ struct SessionSettingsView: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func binding(_ section: SettingsSection) -> Binding<Bool> {
+        Binding(get: { open == section },
+                set: { on in withAnimation(.snappy(duration: 0.28)) { open = on ? section : nil } })
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: session.mac.symbol)
+                .font(.system(size: 20))
+                .foregroundStyle(DeskTheme.textPrimary)
+                .frame(width: 44, height: 44)
+                .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.mac.name)
+                    .font(.system(size: 18, weight: .bold))
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Circle().fill(session.isConnected ? DeskTheme.success : DeskTheme.warning).frame(width: 8, height: 8)
+                    Text(statusLine).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            NavigationLink {
+                ConnectionCheckView(session: session)
+            } label: {
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(DeskTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(DeskTheme.panelRaised, in: Circle())
+            }
+            .accessibilityLabel("Connection check")
+            Button { dismiss() } label: {
+                Text("Done")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DeskTheme.accent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(DeskTheme.panelRaised, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var statusLine: String {
+        guard session.isConnected else { return "Reconnecting…" }
+        if let ms = session.latencyMs { return "Connected · \(ms) ms" }
+        return "Connected"
+    }
+
+    // MARK: Tiles
+
+    private var actionTiles: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ActionTile(title: "Lock", symbol: "lock") { session.send(.power(.lock)); session.show("Mac locked") }
+            ActionTile(title: "Display off", symbol: "display") { session.send(.power(.displayOff)); session.show("Mac display off") }
+            ActionTile(title: "Wake display", symbol: "sun.max") { session.send(.power(.wakeDisplay)); session.show("Waking the display") }
+            ActionTile(title: "Send clipboard", symbol: "arrow.up.doc.on.clipboard") { session.sendClipboard() }
+            ActionTile(title: "Get clipboard", symbol: "arrow.down.doc") { session.send(.clipboardRequest) }
+            ActionTile(title: "Sleep Mac", symbol: "moon.zzz", tint: DeskTheme.warning) { confirmSleep = true }
+        }
+    }
+
+    private var qualityPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Picture quality")
+                .font(.system(size: 13, weight: .semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(DeskTheme.textSecondary)
+            Picker("Picture quality", selection: $qualityPreset) {
+                ForEach(Array(StreamSettings.presets.enumerated()), id: \.offset) { i, p in Text(p.name).tag(i) }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .onChange(of: qualityPreset) { _, _ in session.applyQualityPreset() }
+        }
+    }
+
+    // MARK: Folded sections
+
+    private var displaySummary: String {
+        let scale = fillScreen ? "Fill screen" : "Fit screen"
+        return phoneDisplay ? "\(scale) · fitted to iPhone" : "\(scale) · Mac's own display"
+    }
+
+    @ViewBuilder private var displayBody: some View {
+        Picker("Scaling", selection: $fillScreen) {
+            Text("Fit screen").tag(false)
+            Text("Fill screen").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.vertical, 6)
+        SettingToggle(title: "Fit Mac screen to iPhone", isOn: $phoneDisplay)
+            .onChange(of: phoneDisplay) { _, on in session.setPhoneDisplay(on) }
+        if session.displays.count > 1 {
+            ForEach(session.displays) { d in
+                Button {
+                    session.send(.selectDisplay(id: d.id))
+                } label: {
+                    HStack {
+                        Image(systemName: d.isVirtual ? "iphone" : "display").frame(width: 22)
+                        Text("\(d.name) \(d.width)×\(d.height)").font(.system(size: 15))
+                        Spacer()
+                        if d.id == session.activeDisplay {
+                            Image(systemName: "checkmark").foregroundStyle(DeskTheme.accent)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(d.id == session.activeDisplay ? .isSelected : [])
+            }
+        }
+    }
+
+    private var inputSummary: String {
+        "Speed \(String(format: "%.1f", sensitivity))" + (naturalScroll ? " · natural scrolling" : "")
+    }
+
+    @ViewBuilder private var inputBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Pointer speed").font(.system(size: 15))
+                Spacer()
+                Text(String(format: "%.1f×", sensitivity)).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+            }
+            Slider(value: $sensitivity, in: 0.5...3) { Text("Pointer speed") }
+        }
+        .padding(.vertical, 6)
+        SettingToggle(title: "Natural scrolling", isOn: $naturalScroll)
+        SettingToggle(title: "Haptic clicks", isOn: $haptics)
+        SettingToggle(title: "Send hardware keyboard", isOn: $hardwareKeyboard)
+    }
+
+    private var geekSummary: String {
+        switch (voiceReplies, shareScreen) {
+        case (true, true): return "Speaks replies · sees screen"
+        case (true, false): return "Speaks replies"
+        case (false, true): return "Sees screen"
+        case (false, false): return "Text only"
+        }
+    }
+
+    @ViewBuilder private var geekBody: some View {
+        SettingToggle(title: "Speak replies", isOn: $voiceReplies)
+        SettingToggle(title: "Share my screen with Geek Squad", isOn: $shareScreen)
+    }
+
+    private var aboutSummary: String {
+        [session.welcome?.macModel, session.welcome?.osVersion.map { "macOS \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ").nilIfEmpty ?? "Desk ID \(DeskID.format(session.mac.deskID))"
+    }
+
+    @ViewBuilder private var aboutBody: some View {
+        InfoLine(title: "Mac model", value: session.welcome?.macModel ?? "—")
+        InfoLine(title: "macOS", value: session.welcome?.osVersion ?? "—")
+        InfoLine(title: "Desk on this Mac", value: session.welcome?.appVersion ?? "—")
+        InfoLine(title: "Desk ID", value: DeskID.format(session.mac.deskID))
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// A row that folds open in place, with a coloured icon, a one-line summary of its settings and a chevron.
+private struct FoldRow<Content: View>: View {
+    let title: String
+    let summary: String
+    let symbol: String
+    let tint: Color
+    @Binding var isOpen: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 16)).foregroundStyle(DeskTheme.textPrimary)
+                        Text(summary).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(DeskTheme.textTertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 58)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            .accessibilityHint(summary)
+
+            if isOpen {
+                VStack(alignment: .leading, spacing: 2) { content }
+                    .padding(.leading, 58)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .clipped()
+    }
+}
+
+private struct RowDivider: View {
+    var body: some View {
+        Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 58)
+    }
+}
+
+private struct SettingToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+    var body: some View {
+        Toggle(title, isOn: $isOn)
+            .font(.system(size: 15))
+            .tint(DeskTheme.success)
+            .frame(minHeight: 46)
+    }
+}
+
+private struct InfoLine: View {
+    let title: String
+    let value: String
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 15))
+            Spacer()
+            Text(value).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).textSelection(.enabled)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ActionTile: View {
+    let title: String
+    let symbol: String
+    var tint: Color = DeskTheme.textPrimary
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                Spacer(minLength: 6)
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(tint)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(tint == DeskTheme.textPrimary ? DeskTheme.panelRaised : tint.opacity(0.18),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
