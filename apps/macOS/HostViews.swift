@@ -272,10 +272,18 @@ struct SettingsCard: View {
                         .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
                 }
             }
-            Toggle(isOn: $host.keepAwake) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 6) {
+                Picker(selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
+                    ForEach(AwakeMode.allCases) { m in Text(m.menuTitle).tag(m) }
+                } label: {
                     Text("Keep this Mac awake").font(.system(size: 14))
-                    Text("Prevents idle sleep so your iPhone can always reach it.")
+                }
+                Text(host.awakeMode.detail).font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
+            }
+            Toggle(isOn: $host.startAtLogin) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start Desk at login").font(.system(size: 14))
+                    Text("So your iPhone can reach this Mac after a restart.")
                         .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
                 }
             }

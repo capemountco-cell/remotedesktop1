@@ -165,20 +165,6 @@ enum MacSystem {
         }
     }
 
-    private static var awakeAssertion: IOPMAssertionID = 0
-
-    /// Keeps the Mac from idle-sleeping while Desk is running (it can still sleep on request).
-    static func setKeepAwake(_ on: Bool) {
-        if on, awakeAssertion == 0 {
-            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
-                                        IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                        "Desk keeps your Mac reachable from your iPhone" as CFString, &awakeAssertion)
-        } else if !on, awakeAssertion != 0 {
-            IOPMAssertionRelease(awakeAssertion)
-            awakeAssertion = 0
-        }
-    }
-
     // MARK: Apps & clipboard
 
     static func runningApps() -> [RunningApp] {

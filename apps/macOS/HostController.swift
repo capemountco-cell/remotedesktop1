@@ -67,8 +67,10 @@ final class HostController: ObservableObject, HostAuthenticator {
     @Published private(set) var pairingLockedUntil: Date?
 
     @Published var allowAICommands: Bool { didSet { defaults.set(allowAICommands, forKey: "allowAICommands") } }
-    @Published var keepAwake: Bool {
-        didSet { defaults.set(keepAwake, forKey: "keepAwake"); MacSystem.setKeepAwake(keepAwake) }
+    /// How Desk keeps this Mac awake. Change it with `setAwakeMode(_:)`.
+    @Published private(set) var awakeMode: AwakeMode = .system
+    @Published var startAtLogin = LoginItem.enabled {
+        didSet { if startAtLogin != LoginItem.enabled { LoginItem.set(startAtLogin) } }
     }
     @Published var publishDeskID: Bool { didSet { defaults.set(publishDeskID, forKey: "publishDeskID"); registerSoon() } }
 
@@ -90,16 +92,38 @@ final class HostController: ObservableObject, HostAuthenticator {
         trusted = identity.trusted
         defaults.register(defaults: ["allowAICommands": true, "keepAwake": true, "publishDeskID": true])
         allowAICommands = defaults.bool(forKey: "allowAICommands")
-        keepAwake = defaults.bool(forKey: "keepAwake")
+        // Older versions stored a plain on/off.
+        awakeMode = defaults.string(forKey: "awakeMode").flatMap(AwakeMode.init(rawValue:))
+            ?? (defaults.bool(forKey: "keepAwake") ? .system : .off)
         publishDeskID = defaults.bool(forKey: "publishDeskID")
         HostIdentityName.current = MacSystem.hostName
         HostIdentityName.deskID = identity.deskID
     }
 
+    /// Switches the keep-awake mode. Lid-closed asks for the Mac password; if that's cancelled the old mode stays.
+    func setAwakeMode(_ mode: AwakeMode) {
+        let previous = awakeMode
+        guard mode != previous else { return }
+        if mode == .lidClosed || previous == .lidClosed {
+            // The password prompt blocks, so don't hold up the menu bar.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = KeepAwake.apply(mode, previous: previous)
+                DispatchQueue.main.async {
+                    if ok { self.awakeMode = mode; self.defaults.set(mode.rawValue, forKey: "awakeMode") }
+                    else { KeepAwake.apply(previous, previous: nil) }
+                }
+            }
+        } else {
+            KeepAwake.apply(mode, previous: previous)
+            awakeMode = mode
+            defaults.set(mode.rawValue, forKey: "awakeMode")
+        }
+    }
+
     // MARK: Lifecycle
 
     func start() {
-        MacSystem.setKeepAwake(keepAwake)
+        KeepAwake.apply(awakeMode, previous: nil)
         refreshAddresses()
         startListener(on: deskDefaultPort)
         pathMonitor.pathUpdateHandler = { [weak self] _ in
