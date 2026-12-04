@@ -169,20 +169,46 @@ struct PermissionsCard: View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle(title: "Permissions", systemImage: "lock.shield")
             PermissionRow(title: "Screen Recording", detail: "Lets your iPhone see this Mac's screen.",
-                          granted: host.screenPermission) {
-                ScreenStreamer.requestPermission()
-                open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-            }
+                          granted: host.screenPermission) { fix(.screen) }
             PermissionRow(title: "Accessibility", detail: "Lets your taps, trackpad and keys control this Mac.",
-                          granted: host.accessibilityPermission) {
-                InputInjector.requestTrust()
-                open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                          granted: host.accessibilityPermission) { fix(.accessibility) }
+            if !(host.screenPermission && host.accessibilityPermission) || !host.permissionsStartedOver.isEmpty {
+                PermissionSteps(restartNeeded: !host.permissionsStartedOver.isEmpty)
             }
         }
         .deskCard()
     }
 
-    private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
+    private func fix(_ p: DeskPermission) {
+        MacPermissions.repair(p)
+        if !host.permissionsStartedOver.contains(p) { host.permissionsStartedOver.append(p) }
+    }
+}
+
+/// The same steps that work by hand, spelled out next to the buttons.
+struct PermissionSteps: View {
+    let restartNeeded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("1. Click Fix. Desk removes its old entry so your Mac asks again.")
+            Text("2. In System Settings, turn on the switch next to Desk. If Desk isn't listed, click + and choose Desk in Applications.")
+            Text("3. Click Restart Desk.")
+            Group {
+                if restartNeeded {
+                    Button("Restart Desk") { MacSetupView.relaunch() }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("Restart Desk") { MacSetupView.relaunch() }
+                }
+            }
+            .controlSize(.large).padding(.top, 4)
+        }
+        .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+    }
 }
 
 /// Shown when the iPhone can't see this screen: macOS often needs Screen Recording turned on again after Desk updates.
@@ -200,7 +226,11 @@ struct ScreenFixCard: View {
                 .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Fix Screen Recording") { asked = true; ScreenStreamer.repairPermission() }
+                Button("Fix Screen Recording") {
+                    asked = true
+                    MacPermissions.repair(.screen)
+                    if !host.permissionsStartedOver.contains(.screen) { host.permissionsStartedOver.append(.screen) }
+                }
                     .buttonStyle(.borderedProminent).controlSize(.large)
                 Button("Restart Desk") { MacSetupView.relaunch() }.controlSize(.large)
             }
@@ -226,7 +256,8 @@ struct PermissionRow: View {
             }
             Spacer()
             if !granted {
-                Button("Allow…", action: action).controlSize(.large)
+                Button("Fix…", action: action).controlSize(.large)
+                    .help("Removes Desk's old entry and asks your Mac again")
             }
         }
     }

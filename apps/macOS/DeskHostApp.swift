@@ -51,6 +51,11 @@ struct MenuBarContent: View {
             Button("Fix Screen Recording…") { ScreenStreamer.repairPermission() }
             Button("Restart Desk") { MacSetupView.relaunch() }
         }
+        if !host.accessibilityPermission {
+            Divider()
+            Text("⚠︎ Your taps can't control this Mac")
+            Button("Fix Accessibility…") { MacPermissions.repair(.accessibility) }
+        }
         Divider()
         Button("Open Desk") {
             openWindow(id: "main")

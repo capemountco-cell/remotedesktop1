@@ -65,6 +65,8 @@ final class HostController: ObservableObject, HostAuthenticator {
     @Published private(set) var accessibilityPermission = InputInjector.isTrusted
     /// An iPhone is connected but no picture is reaching it (usually Screen Recording that needs fixing).
     @Published var screenStalled = false
+    /// Permissions Desk started over (after an update, or from a Fix button). Granting them takes effect after a restart.
+    @Published var permissionsStartedOver: [DeskPermission] = []
     @Published private(set) var registryStatus = "Not published yet"
     @Published private(set) var pairingLockedUntil: Date?
 
@@ -126,6 +128,7 @@ final class HostController: ObservableObject, HostAuthenticator {
 
     func start() {
         KeepAwake.apply(awakeMode, previous: nil)
+        permissionsStartedOver = MacPermissions.healAfterUpdate()
         refreshAddresses()
         startListener(on: deskDefaultPort)
         pathMonitor.pathUpdateHandler = { [weak self] _ in

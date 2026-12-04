@@ -72,12 +72,11 @@ struct MacSetupView: View {
                   detail: "Click the button. In the window that opens, turn on the switch next to **Desk**. If your Mac asks, type your Mac password.",
                   button: "Turn on Screen Recording") {
             askedScreen = true
-            ScreenStreamer.requestPermission()
-            open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            MacPermissions.repair(.screen)
         } footer: {
             if askedScreen {
                 VStack(spacing: 8) {
-                    Text("Switched it on but still here? Your Mac needs Desk to restart once.")
+                    Text("Switched it on but still here? Your Mac needs Desk to restart once. If Desk isn't in the list, click + and choose Desk in Applications.")
                         .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
                     Button("Restart Desk") { Self.relaunch() }.controlSize(.large)
                 }
@@ -89,8 +88,7 @@ struct MacSetupView: View {
         SetupStep(icon: "hand.tap", title: "Let your taps work on this Mac",
                   detail: "Click the button. Turn on the switch next to **Desk**. This lets your iPhone move the pointer and type.",
                   button: "Turn on Accessibility") {
-            InputInjector.requestTrust()
-            open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            MacPermissions.repair(.accessibility)
         } footer: { EmptyView() }
     }
 
