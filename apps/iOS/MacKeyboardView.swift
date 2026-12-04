@@ -1,211 +1,257 @@
 import SwiftUI
 import UIKit
 
-/// A full Mac keyboard (US ANSI) drawn on the phone, like the reference design.
-/// Modifiers are sticky: tap once for the next key, tap twice to lock.
+/// The Mac keyboard on the phone, laid out like the iPhone keyboard: ten keys a row, with the Mac-only keys
+/// (esc, tab, ⌃ ⌥ ⌘, arrows) in one strip on top. 123 for numbers and symbols, fn for F1–F12 and media keys.
+/// Modifiers (and shift) are sticky: tap once for the next key, tap twice to lock.
 struct MacKeyboardView: View {
     let session: SessionController
+    var onVoice: () -> Void = {}
     @State private var latched: KeyModifiers = []
     @State private var locked: KeyModifiers = []
-    @State private var showFunctionKeys = false
+    @State private var layer: Layer = .letters
     @AppStorage(Prefs.haptics) private var haptics = true
 
-    private struct K: Identifiable {
-        let id = UUID()
-        let label: String
-        var shifted: String? = nil
-        var code: UInt16
-        var width: CGFloat = 1
-        var symbol: String? = nil
-        var modifier: KeyModifiers? = nil
-        var media: MediaKey? = nil
-    }
-
-    private var systemRow: [K] {
-        [K(label: "esc", code: MacKey.escape),
-         K(label: "", code: 0, symbol: "sun.min", media: .brightnessDown),
-         K(label: "", code: 0, symbol: "sun.max", media: .brightnessUp),
-         K(label: "", code: 0, symbol: "rectangle.3.group", media: .missionControl),
-         K(label: "", code: MacKey.space, symbol: "magnifyingglass", modifier: nil),
-         K(label: "", code: 0, symbol: "square.grid.3x3", media: .launchpad),
-         K(label: "", code: 0, symbol: "backward.fill", media: .previous),
-         K(label: "", code: 0, symbol: "playpause.fill", media: .playPause),
-         K(label: "", code: 0, symbol: "forward.fill", media: .next),
-         K(label: "", code: 0, symbol: "speaker.slash.fill", media: .mute),
-         K(label: "", code: 0, symbol: "speaker.wave.1.fill", media: .volumeDown),
-         K(label: "", code: 0, symbol: "speaker.wave.3.fill", media: .volumeUp)]
-    }
-
-    private var functionRow: [K] {
-        [K(label: "esc", code: MacKey.escape)] +
-        zip(1...12, [MacKey.f1, MacKey.f2, MacKey.f3, MacKey.f4, MacKey.f5, MacKey.f6, MacKey.f7, MacKey.f8,
-                     MacKey.f9, MacKey.f10, MacKey.f11, MacKey.f12]).map { K(label: "F\($0)", code: $1) }
-    }
-
-    private var rows: [[K]] {
-        let numbers: [K] = [
-            K(label: "`", shifted: "~", code: MacKey.grave), K(label: "1", shifted: "!", code: MacKey.n1),
-            K(label: "2", shifted: "@", code: MacKey.n2), K(label: "3", shifted: "#", code: MacKey.n3),
-            K(label: "4", shifted: "$", code: MacKey.n4), K(label: "5", shifted: "%", code: MacKey.n5),
-            K(label: "6", shifted: "^", code: MacKey.n6), K(label: "7", shifted: "&", code: MacKey.n7),
-            K(label: "8", shifted: "*", code: MacKey.n8), K(label: "9", shifted: "(", code: MacKey.n9),
-            K(label: "0", shifted: ")", code: MacKey.n0), K(label: "-", shifted: "_", code: MacKey.minus),
-            K(label: "=", shifted: "+", code: MacKey.equal),
-            K(label: "", code: MacKey.delete, width: 1.5, symbol: "delete.left"),
-        ]
-        var top: [K] = [K(label: "tab", code: MacKey.tab, width: 1.5)]
-        top.append(contentsOf: letters("qwertyuiop"))
-        top.append(K(label: "[", shifted: "{", code: MacKey.leftBracket))
-        top.append(K(label: "]", shifted: "}", code: MacKey.rightBracket))
-        top.append(K(label: "\\", shifted: "|", code: MacKey.backslash))
-
-        var home: [K] = [K(label: "caps", code: MacKey.capsLock, width: 1.75, modifier: .capsLock)]
-        home.append(contentsOf: letters("asdfghjkl"))
-        home.append(K(label: ";", shifted: ":", code: MacKey.semicolon))
-        home.append(K(label: "'", shifted: "\"", code: MacKey.quote))
-        home.append(K(label: "return", code: MacKey.returnKey, width: 1.75))
-
-        var bottom: [K] = [K(label: "shift", code: MacKey.shift, width: 2.25, symbol: "shift", modifier: .shift)]
-        bottom.append(contentsOf: letters("zxcvbnm"))
-        bottom.append(K(label: ",", shifted: "<", code: MacKey.comma))
-        bottom.append(K(label: ".", shifted: ">", code: MacKey.period))
-        bottom.append(K(label: "/", shifted: "?", code: MacKey.slash))
-        bottom.append(K(label: "shift", code: MacKey.rightShift, width: 2.25, symbol: "shift", modifier: .shift))
-
-        let space: [K] = [
-            K(label: "fn", code: MacKey.function, modifier: .function),
-            K(label: "control", code: MacKey.control, width: 1.1, symbol: "control", modifier: .control),
-            K(label: "option", code: MacKey.option, width: 1.1, symbol: "option", modifier: .option),
-            K(label: "command", code: MacKey.command, width: 1.35, symbol: "command", modifier: .command),
-            K(label: " ", code: MacKey.space, width: 4.2),
-            K(label: "command", code: MacKey.rightCommand, width: 1.35, symbol: "command", modifier: .command),
-            K(label: "option", code: MacKey.rightOption, width: 1.1, symbol: "option", modifier: .option),
-            K(label: "", code: MacKey.left, symbol: "arrowtriangle.left.fill"),
-            K(label: "", code: MacKey.up, symbol: "arrowtriangle.up.fill"),
-            K(label: "", code: MacKey.right, symbol: "arrowtriangle.right.fill"),
-        ]
-        return [numbers, top, home, bottom, space]
-    }
-
-    private func letters(_ s: String) -> [K] {
-        let map: [Character: UInt16] = [
-            "a": MacKey.a, "b": MacKey.b, "c": MacKey.c, "d": MacKey.d, "e": MacKey.e, "f": MacKey.f, "g": MacKey.g,
-            "h": MacKey.h, "i": MacKey.i, "j": MacKey.j, "k": MacKey.k, "l": MacKey.l, "m": MacKey.m, "n": MacKey.n,
-            "o": MacKey.o, "p": MacKey.p, "q": MacKey.q, "r": MacKey.r, "s": MacKey.s, "t": MacKey.t, "u": MacKey.u,
-            "v": MacKey.v, "w": MacKey.w, "x": MacKey.x, "y": MacKey.y, "z": MacKey.z,
-        ]
-        return s.map { K(label: String($0), shifted: String($0).uppercased(), code: map[$0]!) }
-    }
+    enum Layer { case letters, numbers, symbols, fn }
 
     private var active: KeyModifiers { latched.union(locked) }
+    private var shifted: Bool { active.contains(.shift) }
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Chip(text: "US ANSI", selected: false)
-                Button { showFunctionKeys.toggle() } label: { Chip(text: "F1–F12", selected: showFunctionKeys) }
-                    .accessibilityLabel(showFunctionKeys ? "Show system keys" : "Show function keys")
-                Spacer()
-                if !active.isEmpty {
-                    Text(modifierText(active)).font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.accent)
+        GeometryReader { geo in
+            let w = geo.size.width
+            let gap: CGFloat = 6
+            let stripH: CGFloat = 40
+            let rowH = min(54, max(38, (geo.size.height - stripH - 4 * 10) / 4))
+            VStack(spacing: 10) {
+                strip(width: w, gap: gap, height: stripH)
+                switch layer {
+                case .letters: letters(width: w, gap: gap, height: rowH)
+                case .numbers: numbers(width: w, gap: gap, height: rowH, symbols: false)
+                case .symbols: numbers(width: w, gap: gap, height: rowH, symbols: true)
+                case .fn: fnKeys(width: w, gap: gap, height: rowH)
                 }
             }
-            .padding(.horizontal, 4)
-            GeometryReader { geo in
-                let rowsAll = [showFunctionKeys ? functionRow : systemRow] + rows
-                let spacing: CGFloat = 5
-                let rowHeight = (geo.size.height - spacing * CGFloat(rowsAll.count - 1)) / CGFloat(rowsAll.count)
-                VStack(spacing: spacing) {
-                    ForEach(Array(rowsAll.enumerated()), id: \.offset) { idx, row in
-                        let units = row.reduce(0) { $0 + $1.width }
-                        let unit = (geo.size.width - spacing * CGFloat(row.count - 1)) / units
-                        HStack(spacing: spacing) {
-                            ForEach(row) { k in
-                                if k.code == MacKey.up {
-                                    // Up/down stacked in one slot, like a MacBook.
-                                    VStack(spacing: 2) {
-                                        keyButton(k, small: true)
-                                        keyButton(K(label: "", code: MacKey.down, symbol: "arrowtriangle.down.fill"), small: true)
-                                    }
-                                    .frame(width: unit * 1, height: rowHeight)
-                                } else {
-                                    keyButton(k, small: idx == 0)
-                                        .frame(width: unit * k.width, height: rowHeight)
-                                }
-                            }
-                        }
-                    }
+            .frame(maxHeight: .infinity, alignment: .center)
+        }
+    }
+
+    // MARK: Rows
+
+    private func strip(width w: CGFloat, gap: CGFloat, height h: CGFloat) -> some View {
+        let kw = (w - 8 * gap) / 9
+        return HStack(spacing: gap) {
+            Key(text: "esc", width: kw, height: h, style: .special, label: "Escape") { tap(MacKey.escape) }
+            Key(symbol: "arrow.right.to.line", width: kw, height: h, style: .special, label: "Tab") { tap(MacKey.tab) }
+            modifierKey("⌃", .control, "Control", kw, h)
+            modifierKey("⌥", .option, "Option", kw, h)
+            modifierKey("⌘", .command, "Command", kw, h)
+            Key(symbol: "chevron.left", width: kw, height: h, style: .special, label: "Left arrow") { tap(MacKey.left) }
+            Key(symbol: "chevron.up", width: kw, height: h, style: .special, label: "Up arrow") { tap(MacKey.up) }
+            Key(symbol: "chevron.down", width: kw, height: h, style: .special, label: "Down arrow") { tap(MacKey.down) }
+            Key(symbol: "chevron.right", width: kw, height: h, style: .special, label: "Right arrow") { tap(MacKey.right) }
+        }
+    }
+
+    private func letters(width w: CGFloat, gap: CGFloat, height h: CGFloat) -> some View {
+        let kw = (w - 9 * gap) / 10
+        let side: CGFloat = min(52, max(40, kw * 1.35))
+        let lk = (w - 2 * side - 8 * gap) / 7
+        return VStack(spacing: 10) {
+            HStack(spacing: gap) { ForEach(Array("qwertyuiop"), id: \.self) { letterKey($0, kw, h) } }
+            HStack(spacing: gap) { ForEach(Array("asdfghjkl"), id: \.self) { letterKey($0, kw, h) } }
+            HStack(spacing: gap) {
+                let on = active.contains(.shift)
+                Key(symbol: locked.contains(.shift) ? "capslock.fill" : (on ? "shift.fill" : "shift"),
+                    width: side, height: h, style: on ? .on : .special, label: "Shift", pressed: on) {
+                    toggle(.shift)
                 }
+                ForEach(Array("zxcvbnm"), id: \.self) { letterKey($0, lk, h) }
+                Key(symbol: "delete.left", width: side, height: h, style: .special, label: "Delete") { tap(MacKey.delete) }
+            }
+            bottomRow(width: w, gap: gap, height: h, left: "123", leftLabel: "Numbers and symbols") { layer = .numbers }
+        }
+    }
+
+    private func numbers(width w: CGFloat, gap: CGFloat, height h: CGFloat, symbols: Bool) -> some View {
+        let kw = (w - 9 * gap) / 10
+        let side: CGFloat = min(52, max(40, kw * 1.35))
+        let lk = (w - 2 * side - 6 * gap) / 5
+        let row1: [String] = symbols ? ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="] : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+        let row2: [String] = symbols ? ["_", "\\", "|", "~", "<", ">", "`", "€", "£", "•"] : ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""]
+        return VStack(spacing: 10) {
+            HStack(spacing: gap) { ForEach(row1, id: \.self) { charKey($0, kw, h) } }
+            HStack(spacing: gap) { ForEach(row2, id: \.self) { charKey($0, kw, h) } }
+            HStack(spacing: gap) {
+                Key(text: symbols ? "123" : "#+=", width: side, height: h, style: .special,
+                    label: symbols ? "Numbers" : "More symbols") { layer = symbols ? .numbers : .symbols }
+                ForEach([".", ",", "?", "!", "'"], id: \.self) { charKey($0, lk, h) }
+                Key(symbol: "delete.left", width: side, height: h, style: .special, label: "Delete") { tap(MacKey.delete) }
+            }
+            bottomRow(width: w, gap: gap, height: h, left: "ABC", leftLabel: "Letters") { layer = .letters }
+        }
+    }
+
+    private func fnKeys(width w: CGFloat, gap: CGFloat, height h: CGFloat) -> some View {
+        let kw = (w - 5 * gap) / 6
+        let f: [UInt16] = [MacKey.f1, MacKey.f2, MacKey.f3, MacKey.f4, MacKey.f5, MacKey.f6,
+                           MacKey.f7, MacKey.f8, MacKey.f9, MacKey.f10, MacKey.f11, MacKey.f12]
+        return VStack(spacing: 10) {
+            HStack(spacing: gap) { ForEach(0..<6, id: \.self) { i in Key(text: "F\(i + 1)", width: kw, height: h, style: .special) { tap(f[i]) } } }
+            HStack(spacing: gap) { ForEach(6..<12, id: \.self) { i in Key(text: "F\(i + 1)", width: kw, height: h, style: .special) { tap(f[i]) } } }
+            HStack(spacing: gap) {
+                media("sun.min", .brightnessDown, "Brightness down", kw, h)
+                media("sun.max", .brightnessUp, "Brightness up", kw, h)
+                media("rectangle.3.group", .missionControl, "Mission Control", kw, h)
+                Key(symbol: "magnifyingglass", width: kw, height: h, style: .special, label: "Spotlight") { tap(MacKey.space, extra: [.command]) }
+                media("backward.fill", .previous, "Previous track", kw, h)
+                media("playpause.fill", .playPause, "Play or pause", kw, h)
+            }
+            HStack(spacing: gap) {
+                media("forward.fill", .next, "Next track", kw, h)
+                media("speaker.slash.fill", .mute, "Mute", kw, h)
+                media("speaker.wave.1.fill", .volumeDown, "Volume down", kw, h)
+                media("speaker.wave.3.fill", .volumeUp, "Volume up", kw, h)
+                Key(text: "ABC", width: kw * 2 + gap, height: h, style: .special, label: "Back to letters") { layer = .letters }
             }
         }
     }
 
-    private func modifierText(_ m: KeyModifiers) -> String {
-        var s = ""
-        if m.contains(.control) { s += "⌃" }
-        if m.contains(.option) { s += "⌥" }
-        if m.contains(.shift) { s += "⇧" }
-        if m.contains(.command) { s += "⌘" }
-        if m.contains(.function) { s += "fn" }
-        if m.contains(.capsLock) { s += " ⇪" }
-        return s
+    private func bottomRow(width w: CGFloat, gap: CGFloat, height h: CGFloat, left: String, leftLabel: String,
+                           onLeft: @escaping () -> Void) -> some View {
+        let small: CGFloat = min(52, max(40, (w - 9 * gap) / 10 * 1.35))
+        let ret: CGFloat = small * 1.9
+        let space = w - small * 3 - ret - 4 * gap
+        return HStack(spacing: gap) {
+            Key(text: left, width: small, height: h, style: .special, label: leftLabel, action: onLeft)
+            Key(text: "fn", width: small, height: h, style: layer == .fn ? .on : .special, label: "Function and media keys") {
+                layer = layer == .fn ? .letters : .fn
+            }
+            Key(symbol: "mic", width: small, height: h, style: .special, label: "Voice", action: onVoice)
+            Key(text: "space", width: space, height: h, style: .special) { tap(MacKey.space) }
+            Key(text: "return", width: ret, height: h, style: .special) { tap(MacKey.returnKey) }
+        }
     }
 
-    @ViewBuilder
-    private func keyButton(_ k: K, small: Bool) -> some View {
-        let isOn = k.modifier.map { active.contains($0) } ?? false
-        let isLocked = k.modifier.map { locked.contains($0) } ?? false
-        Button {
-            press(k)
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isOn ? DeskTheme.accent.opacity(isLocked ? 0.95 : 0.6) : DeskTheme.key)
-                VStack(spacing: 1) {
-                    if let sym = k.symbol {
-                        Image(systemName: sym).font(.system(size: small ? 12 : 14, weight: .medium))
-                        if k.modifier != nil, !small, k.label.count > 2 {
-                            Text(k.label).font(.system(size: 8))
-                        }
-                    } else {
-                        let showShifted = active.contains(.shift) || active.contains(.capsLock)
-                        Text(showShifted ? (k.shifted ?? k.label) : k.label)
-                            .font(.system(size: k.label.count > 1 ? 11 : (small ? 13 : 17), weight: .regular))
+    // MARK: Keys
+
+    private func letterKey(_ c: Character, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let shown = shifted ? String(c).uppercased() : String(c)
+        return Key(text: shown, width: w, height: h, style: .char, label: shown) {
+            guard let k = USKeyMap.key(for: c) else { return }
+            tap(k.code)
+        }
+    }
+
+    private func charKey(_ s: String, _ w: CGFloat, _ h: CGFloat) -> some View {
+        Key(text: s, width: w, height: h, style: .char, label: Self.names[s] ?? s) {
+            let mods = active.subtracting([.capsLock, .shift])
+            if !mods.isEmpty, let ch = s.first, let k = USKeyMap.key(for: ch) {
+                // With ⌘ ⌃ ⌥ held, press the real key so shortcuts like ⌘[ work.
+                send(k.code, mods.union(k.shift ? [.shift] : []))
+            } else {
+                feedback()
+                session.send(.typeText(s))
+                latched = []
+            }
+        }
+    }
+
+    private func modifierKey(_ glyph: String, _ m: KeyModifiers, _ label: String, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let on = active.contains(m)
+        return Key(text: glyph, width: w, height: h, style: on ? .on : .special, label: label, pressed: on,
+                   lockBar: locked.contains(m), fontSize: 19) { toggle(m) }
+    }
+
+    private func media(_ symbol: String, _ key: MediaKey, _ label: String, _ w: CGFloat, _ h: CGFloat) -> some View {
+        Key(symbol: symbol, width: w, height: h, style: .special, label: label) {
+            feedback()
+            session.send(.media(key))
+        }
+    }
+
+    private static let names = [".": "Full stop", ",": "Comma", "?": "Question mark", "!": "Exclamation mark",
+                                "'": "Apostrophe", "\"": "Quote", "-": "Hyphen", "/": "Slash", "\\": "Backslash"]
+
+    // MARK: Actions
+
+    /// Tap: next key only. Tap again: lock. Tap a locked key: off.
+    private func toggle(_ m: KeyModifiers) {
+        feedback()
+        if locked.contains(m) { locked.remove(m) }
+        else if latched.contains(m) { latched.remove(m); locked.insert(m) }
+        else { latched.insert(m) }
+    }
+
+    private func tap(_ code: UInt16, extra: KeyModifiers = []) {
+        send(code, active.subtracting(.capsLock).union(extra))
+    }
+
+    private func send(_ code: UInt16, _ mods: KeyModifiers) {
+        feedback()
+        session.keyTap(code, mods)
+        latched = []
+    }
+
+    private func feedback() {
+        if haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6) }
+    }
+}
+
+/// One key: letter keys lighter, special keys darker, an active modifier white.
+private struct Key: View {
+    enum Style { case char, special, on }
+    var text: String? = nil
+    var symbol: String? = nil
+    let width: CGFloat
+    let height: CGFloat
+    var style: Style = .char
+    var label: String? = nil
+    var pressed: Bool? = nil
+    var lockBar = false
+    var fontSize: CGFloat? = nil
+    let action: () -> Void
+
+    init(text: String? = nil, symbol: String? = nil, width: CGFloat, height: CGFloat, style: Style = .char,
+         label: String? = nil, pressed: Bool? = nil, lockBar: Bool = false,
+         fontSize: CGFloat? = nil, action: @escaping () -> Void) {
+        self.text = text; self.symbol = symbol; self.width = max(width, 1); self.height = height; self.style = style
+        self.label = label; self.pressed = pressed; self.lockBar = lockBar;
+        self.fontSize = fontSize; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(background)
+                Group {
+                    if let symbol {
+                        Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                    } else if let text {
+                        Text(text)
+                            .font(.system(size: fontSize ?? (style == .char ? 22 : 15), weight: .regular))
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
-                .foregroundStyle(DeskTheme.textPrimary)
+                .foregroundStyle(style == .on ? DeskTheme.background : DeskTheme.textPrimary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if lockBar {
+                    Capsule().fill(DeskTheme.background).frame(width: 14, height: 2).padding(.bottom, 5)
+                }
             }
+            .frame(width: width, height: height)
         }
         .buttonStyle(KeyPressStyle())
-        .accessibilityLabel(k.label.isEmpty ? (k.symbol ?? "key") : k.label)
+        .accessibilityLabel(label ?? text ?? symbol ?? "key")
+        .accessibilityAddTraits(pressed == true ? .isSelected : [])
     }
 
-    private func press(_ k: K) {
-        if haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6) }
-        if let media = k.media {
-            session.send(.media(media))
-            return
+    private var background: Color {
+        switch style {
+        case .char: return Color(red: 0.227, green: 0.227, blue: 0.243)      // #3A3A3E
+        case .special: return Color(red: 0.149, green: 0.149, blue: 0.165)   // #26262A
+        case .on: return .white
         }
-        if k.symbol == "magnifyingglass" {
-            session.keyTap(MacKey.space, [.command])
-            return
-        }
-        if let m = k.modifier {
-            if m == .capsLock {
-                if locked.contains(.capsLock) { locked.remove(.capsLock) } else { locked.insert(.capsLock) }
-                session.keyTap(MacKey.capsLock)
-                return
-            }
-            if locked.contains(m) { locked.remove(m) }
-            else if latched.contains(m) { latched.remove(m); locked.insert(m) }
-            else { latched.insert(m) }
-            return
-        }
-        var mods = active
-        mods.remove(.capsLock)
-        // Letters with caps lock: the Mac applies caps lock itself.
-        session.keyTap(k.code, mods)
-        latched = []
     }
 }
 

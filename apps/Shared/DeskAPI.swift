@@ -113,6 +113,18 @@ public final class DeskAPI {
         return try await call(body, as: AssistResponse.self, timeout: 90).result
     }
 
+    private struct IntentResponse: Decodable { let result: VoiceIntent }
+
+    /// Voice commands: decides whether a phrase is text to type or something to do, given what's in front on the Mac.
+    public func voiceIntent(deviceID: String, text: String, focus: FocusInfo?, recent: [String]) async throws -> VoiceIntent {
+        var body: [String: Any] = ["action": "voice_intent", "device_id": deviceID, "text": text, "recent": recent]
+        if let f = focus {
+            body["focus"] = ["appName": f.appName, "windowTitle": f.windowTitle, "textField": f.textField,
+                             "runningApps": f.runningApps, "installedApps": f.installedApps]
+        }
+        return try await call(body, as: IntentResponse.self, timeout: 8).result
+    }
+
     private struct SpeakResponse: Decodable { let audio_mp3: String }
 
     /// Emma's voice: ElevenLabs "Hope - Smooth talker".

@@ -116,7 +116,7 @@ struct SessionView: View {
             ShortcutKeys(session: session, panel: $panel, onGeek: { showGeek = true })
             Group {
                 if panel == .keyboard {
-                    MacKeyboardView(session: session).padding(.horizontal, 6)
+                    MacKeyboardView(session: session, onVoice: { panel = .voice }).padding(.horizontal, 2)
                 } else if panel == .voice {
                     VoicePanel(session: session, voice: voice, onKeyboard: { panel = .keyboard })
                 } else {
@@ -148,7 +148,7 @@ struct SessionView: View {
                         .padding(.trailing, 12)
                 }
                 if panel == .keyboard {
-                    MacKeyboardView(session: session)
+                    MacKeyboardView(session: session, onVoice: { panel = .voice })
                         .frame(height: geo.size.height * 0.55)
                         .padding(8)
                         .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))

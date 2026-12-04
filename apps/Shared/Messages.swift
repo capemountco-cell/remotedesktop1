@@ -115,6 +115,39 @@ public struct Welcome: Codable, Equatable {
     }
 }
 
+/// What's in front on the Mac, so voice can tell "type this" from "do this".
+public struct FocusInfo: Codable, Equatable {
+    public var appName: String
+    public var bundleID: String
+    public var windowTitle: String
+    /// True when the focused element takes text (a text field, text area or editable web area).
+    public var textField: Bool
+    public var runningApps: [String]
+    public var installedApps: [String]
+    public init(appName: String, bundleID: String, windowTitle: String, textField: Bool,
+                runningApps: [String], installedApps: [String]) {
+        self.appName = appName; self.bundleID = bundleID; self.windowTitle = windowTitle
+        self.textField = textField; self.runningApps = runningApps; self.installedApps = installedApps
+    }
+}
+
+/// Things voice can ask the Mac to do beyond keys and typing.
+public enum MacAction: Codable, Equatable {
+    /// Open (or bring to the front) an app by its name, e.g. "Claude", "System Settings".
+    case openApp(String)
+    case quitApp(String)
+    /// Only http(s) links.
+    case openURL(String)
+
+    public var label: String {
+        switch self {
+        case .openApp(let n): return "Open \(n)"
+        case .quitApp(let n): return "Quit \(n)"
+        case .openURL(let u): return "Open \(u)"
+        }
+    }
+}
+
 /// Every encrypted control message exchanged after the handshake.
 public enum ControlMessage: Codable, Equatable {
     // Host -> client
@@ -127,6 +160,8 @@ public enum ControlMessage: Codable, Equatable {
     case clipboard(String)
     case notice(String)
     case pong(t: Double)
+    case focus(FocusInfo)
+    case actionDone(id: String, ok: Bool, detail: String)
 
     // Client -> host
     case frameAck(seq: UInt32)
@@ -151,6 +186,8 @@ public enum ControlMessage: Codable, Equatable {
     case clipboardSet(String)
     case clipboardRequest
     case ping(t: Double)
+    case focusRequest
+    case perform(id: String, action: MacAction)
     case bye
 }
 

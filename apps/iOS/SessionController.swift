@@ -27,6 +27,8 @@ final class SessionController: ObservableObject {
     @Published private(set) var fps: Double = 0
     @Published private(set) var kbps: Double = 0
     @Published private(set) var macClipboard: String?
+    /// What's in front on the Mac, for voice commands. Refreshed on request.
+    @Published private(set) var focus: FocusInfo?
     @Published var mac: SavedMac
     /// Why the last attempt failed, so the failure screen can offer the right help.
     @Published private(set) var failure: Failure = .other
@@ -46,6 +48,8 @@ final class SessionController: ObservableObject {
     private var appsTimer: Timer?
     private var commandWaiters: [String: CheckedContinuation<(String, Int32), Never>] = [:]
     private var systemInfoWaiters: [CheckedContinuation<String, Never>] = []
+    private var focusWaiters: [CheckedContinuation<FocusInfo?, Never>] = []
+    private var actionWaiters: [String: CheckedContinuation<(Bool, String), Never>] = [:]
     private let waitLock = NSLock()
     private var userClosed = false
 
@@ -244,6 +248,12 @@ final class SessionController: ObservableObject {
         case .notice(let text):
             if frame == nil { screenHint = text }
             show(text)
+        case .focus(let f):
+            focus = f
+            waitLock.lock(); let w = focusWaiters; focusWaiters = []; waitLock.unlock()
+            w.forEach { $0.resume(returning: f) }
+        case .actionDone(let id, let ok, let detail):
+            resumeAction(id, ok: ok, detail: detail)
         case .pong(let t):
             latencyMs = Int((ProcessInfo.processInfo.systemUptime - t) * 1000)
         default: break
@@ -367,13 +377,51 @@ final class SessionController: ObservableObject {
         }
     }
 
+    // MARK: Voice commands
+
+    /// Asks the Mac what's in front. Gives up after a second and a half (returns the last known state).
+    func refreshFocus() async -> FocusInfo? {
+        guard isConnected else { return nil }
+        return await withCheckedContinuation { (c: CheckedContinuation<FocusInfo?, Never>) in
+            waitLock.lock(); focusWaiters.append(c); waitLock.unlock()
+            send(.focusRequest)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self else { return }
+                self.waitLock.lock(); let w = self.focusWaiters; self.focusWaiters = []; self.waitLock.unlock()
+                w.forEach { $0.resume(returning: self.focus) }
+            }
+        }
+    }
+
+    /// Opens or quits an app, or opens a link, on the Mac.
+    func perform(_ action: MacAction) async -> (ok: Bool, detail: String) {
+        guard isConnected else { return (false, "Not connected to the Mac.") }
+        let id = UUID().uuidString
+        return await withCheckedContinuation { (c: CheckedContinuation<(Bool, String), Never>) in
+            waitLock.lock(); actionWaiters[id] = c; waitLock.unlock()
+            send(.perform(id: id, action: action))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                self?.resumeAction(id, ok: false, detail: "The Mac didn't answer.")
+            }
+        }
+    }
+
+    private func resumeAction(_ id: String, ok: Bool, detail: String) {
+        waitLock.lock(); let c = actionWaiters.removeValue(forKey: id); waitLock.unlock()
+        c?.resume(returning: (ok, detail))
+    }
+
     private func failAllWaiters() {
         waitLock.lock()
         let cmds = commandWaiters; commandWaiters = [:]
         let infos = systemInfoWaiters; systemInfoWaiters = []
+        let focuses = focusWaiters; focusWaiters = []
+        let actions = actionWaiters; actionWaiters = [:]
         waitLock.unlock()
         cmds.values.forEach { $0.resume(returning: ("The connection to the Mac closed.", -3)) }
         infos.forEach { $0.resume(returning: "") }
+        focuses.forEach { $0.resume(returning: nil) }
+        actions.values.forEach { $0.resume(returning: (false, "The connection to the Mac closed.")) }
     }
 
     // MARK: Wake on LAN

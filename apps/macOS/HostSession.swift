@@ -216,6 +216,16 @@ final class HostSession: ObservableObject, Identifiable {
         case .clipboardRequest:
             DispatchQueue.main.async { self.link.send(.clipboard(MacSystem.clipboardText)) }
         case .ping(let t): link.send(.pong(t: t))
+        case .focusRequest:
+            DispatchQueue.main.async { self.link.send(.focus(MacFocus.info())) }
+        case .perform(let id, let action):
+            DispatchQueue.main.async {
+                MacFocus.perform(action) { ok, detail in
+                    self.host?.log(device: self.deviceName, title: "Voice: \(action.label)", detail: detail, ok: ok)
+                    self.link.send(.actionDone(id: id, ok: ok, detail: detail))
+                    self.sendApps()
+                }
+            }
         default: break
         }
     }

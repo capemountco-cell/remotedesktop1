@@ -364,3 +364,56 @@ final class VoiceReplyTests: XCTestCase {
         XCTAssertNil(VoiceReply.parse(""))
     }
 }
+
+final class VoiceCommandTests: XCTestCase {
+    private let focus = FocusInfo(appName: "Notion", bundleID: "notion.id", windowTitle: "Q4 plan", textField: false,
+                                  runningApps: ["Notion", "Safari"], installedApps: ["Claude", "System Settings", "Notes", "Safari"])
+
+    func testOpenInstalledAppLocally() {
+        let i = VoiceIntent.local("Open Claude app", focus: focus)
+        XCTAssertEqual(i?.kind, .action)
+        XCTAssertEqual(i?.steps, [VoiceIntent.Step(type: "open_app", value: "Claude")])
+        XCTAssertEqual(i?.title, "Opened Claude")
+        XCTAssertEqual(VoiceIntent.local("launch system settings", focus: focus)?.steps.first?.value, "System Settings")
+    }
+
+    func testUnknownAppIsLeftToTheServer() {
+        XCTAssertNil(VoiceIntent.local("open the door", focus: focus))
+        XCTAssertNil(VoiceIntent.local("buy milk", focus: focus))
+    }
+
+    func testTypePrefixAlwaysTypes() {
+        XCTAssertEqual(VoiceIntent.local("Type: open the door", focus: focus), .type("open the door"))
+        XCTAssertEqual(VoiceIntent.local("type open Claude", focus: focus), .type("open Claude"))
+    }
+
+    func testMatchApp() {
+        XCTAssertEqual(VoiceIntent.matchApp("systemsettings", in: focus.installedApps), "System Settings")
+        XCTAssertEqual(VoiceIntent.matchApp("saf", in: focus.installedApps), "Safari")
+        XCTAssertNil(VoiceIntent.matchApp("xcode", in: focus.installedApps))
+    }
+
+    func testKeyCombos() {
+        XCTAssertEqual(KeyCombo.parse("cmd+t"), KeyCombo(code: MacKey.t, modifiers: [.command]))
+        XCTAssertEqual(KeyCombo.parse("Cmd+Shift+N"), KeyCombo(code: MacKey.n, modifiers: [.command, .shift]))
+        XCTAssertEqual(KeyCombo.parse("return"), KeyCombo(code: MacKey.returnKey, modifiers: []))
+        XCTAssertEqual(KeyCombo.parse("cmd+space"), KeyCombo(code: MacKey.space, modifiers: [.command]))
+        XCTAssertEqual(KeyCombo.parse("cmd+?"), KeyCombo(code: MacKey.slash, modifiers: [.command, .shift]))
+        XCTAssertNil(KeyCombo.parse("hyper+t"))
+        XCTAssertNil(KeyCombo.parse(""))
+    }
+
+    func testUSKeyMap() {
+        XCTAssertEqual(USKeyMap.key(for: "A")?.code, MacKey.a)
+        XCTAssertEqual(USKeyMap.key(for: "A")?.shift, true)
+        XCTAssertEqual(USKeyMap.key(for: "@")?.code, MacKey.n2)
+        XCTAssertNil(USKeyMap.key(for: "€"))
+    }
+
+    func testIntentDecodesFromServerJSON() throws {
+        let json = #"{"kind":"action","text":"","title":"New tab","steps":[{"type":"keys","value":"cmd+t"}],"risky":false,"question":""}"#
+        let i = try JSONDecoder().decode(VoiceIntent.self, from: Data(json.utf8))
+        XCTAssertEqual(i.kind, .action)
+        XCTAssertEqual(i.steps.first?.value, "cmd+t")
+    }
+}

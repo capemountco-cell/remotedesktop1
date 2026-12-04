@@ -6,6 +6,7 @@
 //   register  (Mac)           -> publish a Desk ID's reachable addresses (secret-protected)
 //   resolve   (iPhone)        -> look up a Desk ID's addresses (pairing still needs the Mac's code)
 //   assist    (iPhone)        -> Geek Squad: OpenAI diagnoses a Mac problem and proposes shell steps
+//   voice_intent (iPhone)     -> OpenAI decides whether a spoken phrase is text to type or something to do on the Mac
 //   speak     (iPhone)        -> ElevenLabs text-to-speech for the assistant's reply (base64 mp3)
 //   release_upload (CI/admin) -> signed upload URL for the public desk-downloads bucket
 //
@@ -69,6 +70,8 @@ Deno.serve(async (req) => {
         return await resolve(body);
       case "assist":
         return await assist(body);
+      case "voice_intent":
+        return await voiceIntent(body);
       case "speak":
         return await speak(body);
       case "release_upload":
@@ -256,6 +259,108 @@ async function assist(b: Record<string, unknown>) {
   const content = JSON.parse(text)?.choices?.[0]?.message?.content ?? "";
   const parsed = JSON.parse(content);
   parsed.steps = (parsed.steps ?? []).map((s: Record<string, unknown>) => guardStep(s));
+  return json({ result: parsed, model: OPENAI_MODEL });
+}
+
+// ---------- Voice commands (OpenAI) ----------
+
+const INTENT_SCHEMA = {
+  name: "desk_voice_intent",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["kind", "text", "title", "steps", "risky", "question"],
+    properties: {
+      kind: { type: "string", enum: ["type", "action", "ask"] },
+      text: { type: "string", description: "kind=type: the exact words to type, with punctuation. Otherwise empty." },
+      title: { type: "string", description: "kind=action: what was done, past tense, under 30 characters (\"Opened Claude\", \"New tab\")." },
+      steps: {
+        type: "array",
+        description: "kind=action: steps in order. Otherwise empty.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["type", "value"],
+          properties: {
+            type: { type: "string", enum: ["open_app", "quit_app", "open_url", "keys", "type", "wait"] },
+            value: {
+              type: "string",
+              description:
+                "open_app/quit_app: the app's exact name from the installed or running list. open_url: a full https URL. " +
+                "keys: one shortcut like cmd+t, cmd+shift+n, return, esc, cmd+space, cmd+w. type: text to type. wait: milliseconds (max 3000).",
+            },
+          },
+        },
+      },
+      risky: { type: "boolean", description: "True for quitting apps, closing windows or tabs, deleting, emptying trash, sending, or anything that can lose work." },
+      question: { type: "string", description: "kind=ask: a short question or note for the user. kind=action and risky: the confirmation question. Else empty." },
+    },
+  },
+};
+
+const INTENT_SYSTEM = `You turn one spoken phrase into what the user wants on their Mac. They are controlling the Mac from an iPhone by voice.
+Decide between:
+- "type": dictation meant to be typed where the cursor is. Only when a text box is focused, or the words are clearly prose.
+- "action": a command for the Mac: open/switch to/quit an app, a keyboard shortcut (new tab, close window, undo, copy, paste, save,
+  select all, find, spotlight, screenshot), go to a website, search the web, or a short sequence (open Notes, then new note, then type).
+- "ask": it sounds like dictation but nothing can take text (no text box focused), or the command is unclear.
+Rules:
+- "open X", "launch X", "switch to X", "go to X app" = open_app with the closest app name from the lists. Never type those words.
+- Searching the web: open_url https://www.google.com/search?q=... (URL-encoded). A site by name: open_url https://<site>.
+- In-app commands use that app's standard shortcuts: Safari/Chrome new tab cmd+t, address bar cmd+l, Notes new note cmd+n,
+  Finder new window cmd+n, find cmd+f. For "search for X" inside the front app use cmd+f then type.
+- After open_app, add a wait of 800 before keys or typing so the app is ready.
+- If the user says to type something ("type …", "write …", "say …"), it is "type" with only the words after the verb.
+- Dictation with a focused text box is "type" even if it contains words like open or close.
+- Set risky for quit/close/delete/send. Write "question" for risky actions, like "Quit Safari?".
+- Use earlier phrases for context: if the user was dictating, a continuation is "type".`;
+
+async function voiceIntent(b: Record<string, unknown>) {
+  const key = openaiKey();
+  if (!key) return json({ error: "openai_not_configured" }, 503);
+  const device = String(b.device_id ?? "");
+  if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
+  const phrase = String(b.text ?? "").trim().slice(0, 600);
+  if (!phrase) return json({ error: "no_text" }, 400);
+  if (!(await bump(`voice:${device}`, 1500))) return json({ error: "daily_limit_reached" }, 429);
+
+  const list = (v: unknown, n: number) =>
+    (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(0, n).map((x) => x.slice(0, 60));
+  const f = (b.focus && typeof b.focus === "object" ? b.focus : {}) as Record<string, unknown>;
+  const recent = list(b.recent, 6).map((r) => `- ${r}`).join("\n");
+  const context = [
+    `Front app: ${String(f.appName ?? "unknown").slice(0, 60)}`,
+    `Window: ${String(f.windowTitle ?? "").slice(0, 120) || "none"}`,
+    `Text box focused: ${f.textField === true ? "yes" : "no"}`,
+    `Running apps: ${list(f.runningApps, 40).join(", ") || "unknown"}`,
+    `Installed apps: ${list(f.installedApps, 400).join(", ") || "unknown"}`,
+    `Earlier phrases (oldest first):\n${recent || "- none"}`,
+  ].join("\n");
+
+  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: OPENAI_MODEL,
+      temperature: 0,
+      max_tokens: 400,
+      response_format: { type: "json_schema", json_schema: INTENT_SCHEMA },
+      messages: [
+        { role: "system", content: INTENT_SYSTEM },
+        { role: "system", content: `What's on the Mac right now:\n${context}` },
+        { role: "user", content: phrase },
+      ],
+    }),
+  });
+  const text = await r.text();
+  if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
+  const parsed = JSON.parse(JSON.parse(text)?.choices?.[0]?.message?.content ?? "{}");
+  // Only safe link schemes, and quitting always asks.
+  parsed.steps = (parsed.steps ?? []).filter((s: { type: string; value: string }) =>
+    s.type !== "open_url" || /^https?:\/\//i.test(s.value)
+  );
+  if (parsed.steps.some((s: { type: string }) => s.type === "quit_app")) parsed.risky = true;
   return json({ result: parsed, model: OPENAI_MODEL });
 }
 
