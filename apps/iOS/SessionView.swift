@@ -222,7 +222,7 @@ struct ConnectionBadge: View {
     }
 }
 
-/// Row under the screen: settings, display, running Mac apps, then the shortcut keys from the reference.
+/// Row under the screen: settings, display, the Mac apps in use (newest on the left, the Mac sends changes as they happen), then shortcut keys.
 struct SessionToolbar: View {
     @ObservedObject var session: SessionController
     @Binding var panel: SessionView.Panel
@@ -232,11 +232,13 @@ struct SessionToolbar: View {
     let onDisplays: () -> Void
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ToolbarIcon(symbol: "gearshape.fill", label: "Settings", action: onSettings)
+                    .id("dock-start")
                 ToolbarIcon(symbol: "display", label: "Displays", action: onDisplays)
-                ForEach(session.apps.prefix(8)) { app in
+                ForEach(session.apps.prefix(16)) { app in
                     Button { session.send(.launchApp(bundleID: app.bundleID)) } label: {
                         Group {
                             if let png = app.iconPNG, let img = UIImage(data: png) {
@@ -274,6 +276,11 @@ struct SessionToolbar: View {
                 ToolbarIcon(symbol: "sparkles", label: "Geek Squad", tint: DeskTheme.geek, action: onGeek)
             }
             .padding(.horizontal, 10)
+        }
+        // A newly opened Mac app appears at the left end: bring the row back so it's in view.
+        .onChange(of: session.apps.map(\.id)) { old, new in
+            if Set(new) != Set(old) { withAnimation(.snappy) { proxy.scrollTo("dock-start", anchor: .leading) } }
+        }
         }
     }
 }

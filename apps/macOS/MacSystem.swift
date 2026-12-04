@@ -167,16 +167,45 @@ enum MacSystem {
 
     // MARK: Apps & clipboard
 
-    static func runningApps() -> [RunningApp] {
-        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
-            .prefix(24)
-            .map { app in
-                RunningApp(name: app.localizedName ?? "App", bundleID: app.bundleIdentifier!,
-                           iconPNG: app.icon.flatMap { pngData($0, size: 64) },
-                           isActive: app.bundleIdentifier == frontmost)
-            }
+    /// Apps the person is actually using: the one in front, then apps with a window open
+    /// (front to back on this Space, then other Spaces, hidden or minimised). Background apps with no window are left out.
+    static func activeApps() -> [NSRunningApplication] {
+        let me = ProcessInfo.processInfo.processIdentifier
+        var pids: [pid_t] = []
+        func add(_ pid: pid_t) { if pid != me && !pids.contains(pid) { pids.append(pid) } }
+        if let front = NSWorkspace.shared.frontmostApplication { add(front.processIdentifier) }
+        func windows(_ options: CGWindowListOption) -> [[String: Any]] {
+            CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        }
+        for w in windows([.optionOnScreenOnly, .excludeDesktopElements]) where isAppWindow(w, needsTitle: false) {
+            if let pid = w[kCGWindowOwnerPID as String] as? pid_t { add(pid) }
+        }
+        for w in windows([.optionAll, .excludeDesktopElements]) where isAppWindow(w, needsTitle: true) {
+            if let pid = w[kCGWindowOwnerPID as String] as? pid_t { add(pid) }
+        }
+        var byPID: [pid_t: NSRunningApplication] = [:]
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.bundleIdentifier != nil {
+            byPID[app.processIdentifier] = app
+        }
+        return pids.compactMap { byPID[$0] }
+    }
+
+    /// A normal document or app window, not a menu, panel, tooltip or invisible helper.
+    private static func isAppWindow(_ w: [String: Any], needsTitle: Bool) -> Bool {
+        guard (w[kCGWindowLayer as String] as? Int) == 0,
+              (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+              let b = w[kCGWindowBounds as String] as? [String: Any],
+              (b["Width"] as? Double ?? 0) >= 80, (b["Height"] as? Double ?? 0) >= 60 else { return false }
+        if needsTitle { return !((w[kCGWindowName as String] as? String) ?? "").isEmpty }
+        return true
+    }
+
+    private static var iconCache: [String: Data] = [:]
+
+    static func runningApp(_ app: NSRunningApplication, frontmost: String?) -> RunningApp {
+        let id = app.bundleIdentifier ?? ""
+        if iconCache[id] == nil, let icon = app.icon, let png = pngData(icon, size: 64) { iconCache[id] = png }
+        return RunningApp(name: app.localizedName ?? "App", bundleID: id, iconPNG: iconCache[id], isActive: id == frontmost)
     }
 
     /// Brings an app to the front the way clicking its Dock icon does.

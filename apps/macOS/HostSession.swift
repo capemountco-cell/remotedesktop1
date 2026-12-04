@@ -11,6 +11,10 @@ final class HostSession: ObservableObject, Identifiable {
     private let work = DispatchQueue(label: "desk.session.work", qos: .userInitiated)
     private var settings = StreamSettings()
     private var virtualDisplayID: CGDirectDisplayID?
+    private var appOrder: [String] = []
+    private var appsSignature = ""
+    private var appWatchers: [NSObjectProtocol] = []
+    private var appPoll: Timer?
 
     @Published private(set) var deviceName = "iPhone"
     @Published private(set) var deviceID = ""
@@ -38,6 +42,7 @@ final class HostSession: ObservableObject, Identifiable {
             guard let self else { return }
             Task { await self.streamer.stop() }
             DispatchQueue.main.async {
+                self.stopWatchingApps()
                 if let v = self.virtualDisplayID { VirtualDisplayManager.shared.remove(v) }
                 if self.connectedAt != nil { self.host?.log(device: self.deviceName, title: "Disconnected", detail: "", ok: true) }
                 self.host?.sessionEnded(self)
@@ -77,6 +82,7 @@ final class HostSession: ObservableObject, Identifiable {
                                   displays: displays, activeDisplayID: active, macAddress: MacSystem.primaryMACAddress(),
                                   aiCommandsAllowed: host.allowAICommands, streamSettings: settings)
             link.send(.welcome(welcome))
+            await MainActor.run { self.startWatchingApps() }
             if !ScreenStreamer.hasPermission {
                 link.send(.notice("Allow Screen Recording for Desk on the Mac (System Settings › Privacy & Security), then reconnect."))
             }
@@ -84,7 +90,6 @@ final class HostSession: ObservableObject, Identifiable {
                 link.send(.notice("Allow Accessibility for Desk on the Mac so your taps and keys reach it."))
             }
             await startStream(display: active)
-            sendApps()
             await watchForPicture()
         }
     }
@@ -127,10 +132,44 @@ final class HostSession: ObservableObject, Identifiable {
         }
     }
 
-    private func sendApps() {
-        work.async { [weak self] in
-            self?.link.send(.apps(MacSystem.runningApps()))
+    /// Keeps the iPhone's dock in step with the Mac: an app shows up the moment it opens or comes to the front,
+    /// and leaves when its last window closes. Only changes are sent.
+    private func startWatchingApps() {
+        stopWatchingApps()
+        let center = NSWorkspace.shared.notificationCenter
+        let names: [Notification.Name] = [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                                          NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+                                          NSWorkspace.didUnhideApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification]
+        appWatchers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.sendApps()
+                // A new app's first window can appear a moment after it launches.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.sendApps() }
+            }
         }
+        // Windows opening and closing inside an app don't post a notification, so look again often (cheap).
+        appPoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.sendApps() }
+        sendApps(force: true)
+    }
+
+    private func stopWatchingApps() {
+        appWatchers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        appWatchers = []
+        appPoll?.invalidate(); appPoll = nil
+    }
+
+    private func sendApps(force: Bool = false) {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.sendApps(force: force) }; return }
+        let apps = MacSystem.activeApps()
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        appOrder = AppDockOrder.merge(previous: appOrder, current: apps.compactMap(\.bundleIdentifier))
+        let signature = appOrder.joined(separator: ",") + "|" + (front ?? "")
+        guard force || signature != appsSignature else { return }
+        appsSignature = signature
+        var byID: [String: NSRunningApplication] = [:]
+        for app in apps { if let id = app.bundleIdentifier, byID[id] == nil { byID[id] = app } }
+        let list = appOrder.compactMap { byID[$0] }.map { MacSystem.runningApp($0, frontmost: front) }
+        link.send(.apps(list))
     }
 
     // MARK: Messages (on the link queue — keep input handling inline for low latency)
@@ -168,7 +207,7 @@ final class HostSession: ObservableObject, Identifiable {
                     self.sendApps()
                 }
             }
-        case .appsRequest: sendApps()
+        case .appsRequest: sendApps(force: true)
         case .systemInfoRequest:
             work.async { [weak self] in self?.link.send(.systemInfo(MacSystem.systemSnapshot())) }
         case .runCommand(let id, let command, let admin): run(id: id, command: command, admin: admin)

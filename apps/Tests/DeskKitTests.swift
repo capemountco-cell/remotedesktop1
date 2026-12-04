@@ -273,3 +273,25 @@ final class CommandSafetyTests: XCTestCase {
         XCTAssertEqual(CommandSafety.truncate("short"), "short")
     }
 }
+
+final class AppDockOrderTests: XCTestCase {
+    func testFirstListKeepsTheMacsOrder() {
+        XCTAssertEqual(AppDockOrder.merge(previous: [], current: ["safari", "mail", "notes"]), ["safari", "mail", "notes"])
+    }
+
+    func testNewlyOpenedAppGoesToTheLeftAndOthersStayPut() {
+        // Notes was just opened and is in front, so the Mac lists it first.
+        let next = AppDockOrder.merge(previous: ["safari", "mail"], current: ["notes", "mail", "safari"])
+        XCTAssertEqual(next, ["notes", "safari", "mail"])
+    }
+
+    func testSwitchingAppsDoesNotReorderTheDock() {
+        XCTAssertEqual(AppDockOrder.merge(previous: ["notes", "safari", "mail"], current: ["mail", "safari", "notes"]),
+                       ["notes", "safari", "mail"])
+    }
+
+    func testClosedAppsLeaveAndDuplicatesAreIgnored() {
+        XCTAssertEqual(AppDockOrder.merge(previous: ["notes", "safari", "mail"], current: ["mail", "mail", "safari"]),
+                       ["safari", "mail"])
+    }
+}

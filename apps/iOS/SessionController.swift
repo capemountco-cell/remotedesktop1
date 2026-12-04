@@ -216,7 +216,7 @@ final class SessionController: ObservableObject {
         pingTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.send(.ping(t: ProcessInfo.processInfo.systemUptime))
         }
-        appsTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
+        appsTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.send(.appsRequest)
         }
     }

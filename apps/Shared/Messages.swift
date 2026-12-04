@@ -79,6 +79,18 @@ public struct RunningApp: Codable, Equatable, Identifiable, Hashable {
     }
 }
 
+/// Keeps the iPhone's app dock steady: an app that just opened goes to the left end,
+/// apps already shown keep their place, and closed apps drop out.
+public enum AppDockOrder {
+    public static func merge(previous: [String], current: [String]) -> [String] {
+        var seen = Set<String>()
+        let now = current.filter { seen.insert($0).inserted }
+        let kept = previous.filter { seen.contains($0) }
+        let fresh = now.filter { !kept.contains($0) }
+        return fresh + kept
+    }
+}
+
 public struct Welcome: Codable, Equatable {
     public var hostName: String
     public var deskID: String
