@@ -28,6 +28,15 @@ final class SessionController: ObservableObject {
     @Published private(set) var kbps: Double = 0
     @Published private(set) var macClipboard: String?
     @Published var mac: SavedMac
+    /// Why the last attempt failed, so the failure screen can offer the right help.
+    @Published private(set) var failure: Failure = .other
+    /// 1…maxRetries while Desk is reconnecting by itself after a dropped connection, else 0.
+    @Published private(set) var retryAttempt = 0
+    @Published private(set) var waking = false
+    let maxRetries = 3
+    private var retryWork: DispatchWorkItem?
+
+    enum Failure { case lost, unreachable, notPaired, other }
 
     private(set) var lastJPEG: Data?
     private var link: DeskLink?
@@ -49,12 +58,15 @@ final class SessionController: ObservableObject {
     /// Tries Bonjour first, then each saved address. Pairing code only for first-time pairing.
     func connect(pairingCode: String? = nil, preferred: NWEndpoint? = nil) {
         userClosed = false
+        retryWork?.cancel()
         let credential: ClientCredential
         if let code = pairingCode {
             credential = .pairingCode(code)
         } else if let key = MacStore.shared.deviceKey(for: mac) {
             credential = .deviceKey(key)
         } else {
+            failure = .notPaired
+            retryAttempt = 0
             phase = .failed("This iPhone isn't paired with \(mac.name). Pair it again with the code shown on the Mac.")
             return
         }
@@ -67,6 +79,8 @@ final class SessionController: ObservableObject {
             }
         }
         guard !endpoints.isEmpty else {
+            failure = .unreachable
+            retryAttempt = 0
             phase = .failed("No address for \(mac.name). Make sure Desk is open on the Mac and on the same Wi-Fi, or use Tailscale.")
             return
         }
@@ -77,6 +91,16 @@ final class SessionController: ObservableObject {
     private func attempt(_ endpoints: [NWEndpoint], index: Int, credential: ClientCredential, lastError: Error?) {
         guard index < endpoints.count else {
             let reason = (lastError as? LocalizedError)?.errorDescription ?? lastError?.localizedDescription
+            if retryAttempt > 0 && retryAttempt < maxRetries {
+                retryAttempt += 1
+                failure = .lost
+                phase = .failed("Connection to \(mac.name) was lost.")
+                scheduleRetry()
+                return
+            }
+            retryAttempt = 0
+            waking = false
+            failure = .unreachable
             phase = .failed(reason.map { "Couldn't reach \(mac.name). \($0)" } ??
                             "Couldn't reach \(mac.name). Check that Desk is open on the Mac and both are online.")
             return
@@ -93,11 +117,21 @@ final class SessionController: ObservableObject {
                 guard let self, self.link === link else { return }
                 let wasConnected = self.phase == .connected
                 if case DeskError.authFailed(let reason)? = error as? DeskError {
+                    self.failure = .other
+                    self.retryAttempt = 0
                     self.phase = .failed(reason)
                 } else if wasConnected || self.welcome != nil {
                     self.stopTimers()
                     self.failAllWaiters()
-                    self.phase = self.userClosed ? .ended : .failed("Connection to \(self.mac.name) was lost.")
+                    if self.userClosed {
+                        self.phase = .ended
+                    } else {
+                        // Wi-Fi blips and a Mac that dozes for a moment are common: try again by ourselves first.
+                        self.failure = .lost
+                        self.retryAttempt = 1
+                        self.phase = .failed("Connection to \(self.mac.name) was lost.")
+                        self.scheduleRetry()
+                    }
                 } else if !self.userClosed {
                     self.attempt(endpoints, index: index + 1, credential: credential, lastError: error)
                 }
@@ -106,7 +140,36 @@ final class SessionController: ObservableObject {
         link.startClient(deviceID: DeviceIdentity.id, deviceName: DeviceIdentity.name, credential: credential)
     }
 
+    /// The person asked to try again: a fresh round, not part of the automatic retries.
+    func retryNow() {
+        retryAttempt = 0
+        waking = false
+        connect()
+    }
+
+    /// Sends Wake on LAN, then gives the Mac a few seconds and reconnects with automatic retries.
+    func wakeAndConnect() {
+        retryWork?.cancel()
+        _ = Self.wake(mac)
+        waking = true
+        failure = .lost
+        retryAttempt = 1
+        scheduleRetry(after: 4)
+    }
+
+    private func scheduleRetry(after delay: TimeInterval? = nil) {
+        retryWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.userClosed, case .failed = self.phase else { return }
+            self.connect()
+        }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (delay ?? 1.5 * Double(retryAttempt)), execute: work)
+    }
+
     func disconnect() {
+        retryWork?.cancel()
+        retryAttempt = 0
         if let jpeg = lastJPEG { MacSnapshot.save(jpeg, for: mac.id) }
         userClosed = true
         link?.close()
@@ -158,6 +221,8 @@ final class SessionController: ObservableObject {
             if let key = w.deviceKey { MacStore.shared.setDeviceKey(key, for: mac.id) }
             updateSavedMac(from: w)
             phase = .connected
+            retryAttempt = 0
+            waking = false
             startTimers()
             applyQualityPreset()
             if UserDefaults.standard.bool(forKey: Prefs.phoneDisplay) { setPhoneDisplay(true) }

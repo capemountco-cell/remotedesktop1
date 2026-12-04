@@ -24,9 +24,13 @@ struct SessionView: View {
                 case .connected:
                     if landscape { landscapeLayout(geo) } else { portraitLayout(geo) }
                 case .connecting(let text):
-                    ConnectingView(name: session.mac.name, text: text, onCancel: close)
+                    if session.retryAttempt > 0 {
+                        FailedView(session: session, reason: "", onClose: close)
+                    } else {
+                        ConnectingView(name: session.mac.name, text: text, onCancel: close)
+                    }
                 case .failed(let reason):
-                    FailedView(name: session.mac.name, reason: reason, onRetry: { session.connect() }, onClose: close)
+                    FailedView(session: session, reason: reason, onClose: close)
                 case .idle, .ended:
                     ConnectingView(name: session.mac.name, text: "Disconnected", onCancel: close)
                 }
@@ -453,32 +457,180 @@ struct ConnectingView: View {
     }
 }
 
+/// Shown when a connection drops or can't be made: a picture of the broken link, what Desk is doing
+/// about it (reconnecting by itself after a drop), what to check, and the next steps.
 struct FailedView: View {
-    let name: String
+    @ObservedObject var session: SessionController
     let reason: String
-    let onRetry: () -> Void
     let onClose: () -> Void
+
+    private var name: String { session.mac.name }
+    private var retrying: Bool { session.retryAttempt > 0 }
+    private var canWake: Bool { session.mac.macAddress != nil }
+
+    private var title: String {
+        switch session.failure {
+        case .lost: return "Connection lost"
+        case .unreachable: return "Can’t reach your Mac"
+        case .notPaired: return "Pair this iPhone again"
+        case .other: return "Can’t connect"
+        }
+    }
+
+    private var subtitle: String {
+        switch session.failure {
+        case .lost: return "\(name) stopped answering."
+        case .unreachable: return "\(name) may be asleep, or on another network."
+        case .notPaired, .other: return reason
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "bolt.horizontal.circle")
-                .font(.system(.largeTitle)).foregroundStyle(DeskTheme.warning)
-            Text("Can't connect to \(name)").font(.system(.title2, weight: .bold)).multilineTextAlignment(.center)
-            Text(reason).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
-            Spacer()
-            Button(action: onRetry) {
-                Text("Try again").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        VStack(spacing: 20) {
+            Spacer(minLength: 12)
+            BrokenLink(macSymbol: session.mac.symbol, tint: session.failure == .lost ? DeskTheme.warning : DeskTheme.danger)
+            VStack(spacing: 6) {
+                Text(title).font(.system(size: 26, weight: .heavy))
+                Text(subtitle).font(.system(size: 16)).foregroundStyle(DeskTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Button(action: onClose) {
-                Text("Back to my Macs").font(.headline).foregroundStyle(DeskTheme.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
+
+            if retrying {
+                HStack(spacing: 12) {
+                    ProgressView().tint(DeskTheme.accent)
+                    Text(session.waking ? "Waking the Mac, then reconnecting…" : "Reconnecting automatically…")
+                        .font(.system(size: 15))
+                    Spacer(minLength: 4)
+                    Text("Try \(session.retryAttempt) of \(session.maxRetries)")
+                        .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+                }
+                .padding(.horizontal, 16).frame(minHeight: 52)
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
-            .padding(.bottom, 20)
+
+            if session.failure != .notPaired {
+                VStack(spacing: 0) {
+                    if session.failure == .unreachable && canWake {
+                        CheckRow(symbol: "moon.zzz", title: "Wake it from here",
+                                 detail: "Works when the Mac allows wake for network access.")
+                    } else {
+                        CheckRow(symbol: "sun.max", title: "Is the Mac awake?",
+                                 detail: "A closed lid or sleep cuts the connection.")
+                    }
+                    Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 56)
+                    CheckRow(symbol: "wifi", title: "Same Wi-Fi as this iPhone?",
+                             detail: "Away from home, use Tailscale on both.")
+                    Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 56)
+                    CheckRow(symbol: "menubar.rectangle", title: "Is Desk still open on the Mac?",
+                             detail: "Look for the green pill in the menu bar.")
+                }
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 10) {
+                if session.failure == .unreachable && canWake {
+                    FailureButton(title: "Wake Mac and connect", symbol: "moon.zzz", primary: true) { session.wakeAndConnect() }
+                    FailureButton(title: "Try again", symbol: "arrow.clockwise", primary: false) { session.retryNow() }
+                } else if session.failure == .notPaired {
+                    FailureButton(title: "Back to my Macs", symbol: nil, primary: true, action: onClose)
+                } else {
+                    FailureButton(title: retrying ? "Reconnect now" : "Try again", symbol: "arrow.clockwise", primary: true) {
+                        session.retryNow()
+                    }
+                    if canWake {
+                        FailureButton(title: "Wake Mac", symbol: "moon.zzz", primary: false) { session.wakeAndConnect() }
+                    }
+                }
+                if session.failure != .notPaired {
+                    Button(action: onClose) {
+                        Text("Back to my Macs").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+            }
+            .padding(.bottom, 12)
         }
         .foregroundStyle(DeskTheme.textPrimary)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
+        .animation(.easeOut(duration: 0.2), value: retrying)
+    }
+}
+
+private struct BrokenLink: View {
+    let macSymbol: String
+    let tint: Color
+    var body: some View {
+        HStack(spacing: 10) {
+            tile("iphone")
+            HStack(spacing: 6) {
+                dots
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(DeskTheme.background)
+                    .frame(width: 30, height: 30)
+                    .background(tint, in: Circle())
+                dots
+            }
+            tile(macSymbol)
+        }
+        .accessibilityHidden(true)
+    }
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<2, id: \.self) { _ in Circle().fill(DeskTheme.textTertiary).frame(width: 6, height: 6) }
+        }
+    }
+    private func tile(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 26))
+            .frame(width: 64, height: 64)
+            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+private struct CheckRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(DeskTheme.accent)
+                .frame(width: 30, height: 30)
+                .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(detail).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct FailureButton: View {
+    let title: String
+    let symbol: String?
+    let primary: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(primary ? DeskTheme.accent : DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 }
