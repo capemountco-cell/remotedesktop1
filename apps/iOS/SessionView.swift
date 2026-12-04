@@ -204,8 +204,11 @@ struct SessionTopBar: View {
             Button {
                 phoneDisplay.toggle()
                 session.setPhoneDisplay(phoneDisplay)
+                session.show(phoneDisplay ? "Mac screen fitted to your iPhone" : "Back to the Mac's own screen")
             } label: {
-                Image(systemName: "iphone").font(.system(.callout, weight: .medium))
+                // Expand arrows: "make the Mac fill my phone"; inward arrows when it already does, to go back.
+                Image(systemName: phoneDisplay ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(.callout, weight: .semibold))
                     .foregroundStyle(phoneDisplay ? DeskTheme.accent : DeskTheme.textPrimary)
                     .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
                     .background(phoneDisplay ? DeskTheme.accent.opacity(0.18) : DeskTheme.panel, in: Circle())

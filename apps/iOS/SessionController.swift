@@ -203,7 +203,7 @@ final class SessionController: ObservableObject {
         MacStore.shared.upsert(m)
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         let current = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
