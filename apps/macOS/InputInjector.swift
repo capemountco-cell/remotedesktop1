@@ -17,7 +17,14 @@ final class InputInjector {
 
     private var bounds: CGRect { CGDisplayBounds(displayID) }
 
-    private var location: CGPoint { CGEvent(source: nil)?.location ?? CGPoint(x: bounds.midX, y: bounds.midY) }
+    /// Where Desk last put the pointer. macOS moves the real cursor a moment after a posted move, so reading the
+    /// cursor back right away returns the OLD spot: a tap's click then landed where the previous tap was.
+    private var lastPost: (point: CGPoint, at: TimeInterval)?
+
+    private var location: CGPoint {
+        if let last = lastPost, ProcessInfo.processInfo.systemUptime - last.at < 2 { return last.point }
+        return CGEvent(source: nil)?.location ?? CGPoint(x: bounds.midX, y: bounds.midY)
+    }
 
     private func clamp(_ p: CGPoint) -> CGPoint {
         let b = bounds
@@ -43,6 +50,7 @@ final class InputInjector {
         if buttonsDown.contains(.left) { type = .leftMouseDragged; button = .left }
         else if buttonsDown.contains(.right) { type = .rightMouseDragged; button = .right }
         else { type = .mouseMoved; button = .left }
+        lastPost = (p, ProcessInfo.processInfo.systemUptime)
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { return }
         e.flags = cgFlags(heldModifiers)
         e.post(tap: .cghidEventTap)
@@ -69,11 +77,14 @@ final class InputInjector {
     func click(_ b: MouseButton, count: Int) {
         let t = types(for: b)
         let p = location
+        lastPost = (p, ProcessInfo.processInfo.systemUptime)
         for type in [t.down, t.up] {
             guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: t.button) else { continue }
             e.setIntegerValueField(.mouseEventClickState, value: Int64(max(1, min(count, 3))))
             e.flags = cgFlags(heldModifiers)
             e.post(tap: .cghidEventTap)
+            // Some apps drop a press and release that arrive in the same instant.
+            if type == t.down { usleep(12_000) }
         }
     }
 

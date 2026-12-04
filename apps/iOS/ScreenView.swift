@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The Mac's screen. Pinch to zoom, drag to pan when zoomed, tap to click exactly where you touch,
 /// double tap to double-click, press and hold to right-click.
@@ -70,9 +71,12 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         imageView.accessibilityLabel = "Mac screen"
         scroll.addSubview(imageView)
 
-        let tap = UITapGestureRecognizer(target: self, action: #selector(onTap(_:)))
+        // A tap that tolerates a finger that rolls a little, and fires the moment the finger lifts.
+        let tap = ClickGestureRecognizer(target: self, action: #selector(onTap(_:)))
+        tap.delegate = self
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold(_:)))
-        hold.minimumPressDuration = 0.45
+        hold.minimumPressDuration = 0.5
+        hold.allowableMovement = ClickGestureRecognizer.slop
         tap.require(toFail: hold)
         imageView.addGestureRecognizer(tap)
         imageView.addGestureRecognizer(hold)
@@ -125,8 +129,9 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         return CGPoint(x: x, y: y)
     }
 
-    @objc private func onTap(_ g: UITapGestureRecognizer) {
+    @objc private func onTap(_ g: ClickGestureRecognizer) {
         guard let n = normalized(g) else { return }
+        ripple(at: g.location(in: self))
         session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y)))
         let count = clicks.register(at: g.location(in: self), time: ProcessInfo.processInfo.systemUptime)
         session?.send(.click(.left, count: count))
@@ -135,8 +140,78 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began, let n = normalized(g) else { return }
+        ripple(at: g.location(in: self))
         session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y)))
         session?.send(.click(.right, count: 1))
         if UserDefaults.standard.bool(forKey: Prefs.haptics) { haptic.impactOccurred() }
+    }
+}
+
+extension ScreenSurface: UIGestureRecognizerDelegate {
+    /// Let a tap be recognised alongside the scroll view's pan and pinch; it fails by itself if the finger travels.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        g is ClickGestureRecognizer && !(other is UILongPressGestureRecognizer)
+    }
+
+    /// Instant feedback where the finger touched, so a tap feels answered before the Mac's picture catches up.
+    fileprivate func ripple(at p: CGPoint) {
+        let size: CGFloat = 36
+        let ring = CAShapeLayer()
+        ring.path = UIBezierPath(ovalIn: CGRect(x: -size / 2, y: -size / 2, width: size, height: size)).cgPath
+        ring.position = p
+        ring.fillColor = UIColor.white.withAlphaComponent(0.25).cgColor
+        ring.strokeColor = UIColor.white.withAlphaComponent(0.8).cgColor
+        ring.lineWidth = 1.5
+        layer.addSublayer(ring)
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 0.4; grow.toValue = 1.2
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1; fade.toValue = 0
+        let group = CAAnimationGroup()
+        group.animations = [grow, fade]
+        group.duration = 0.35
+        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { ring.removeFromSuperlayer() }
+        ring.opacity = 0
+        ring.add(group, forKey: "ripple")
+        CATransaction.commit()
+    }
+}
+
+/// One finger down and up, quickly, without travelling far: a click. Unlike UITapGestureRecognizer it allows
+/// a little more finger roll and reports where the finger first landed, which is where the person aimed.
+final class ClickGestureRecognizer: UIGestureRecognizer {
+    static let slop: CGFloat = 18
+    private var start: CGPoint = .zero
+    private var startTime: TimeInterval = 0
+    private(set) var downPoint: CGPoint = .zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard touches.count == 1, numberOfTouches <= 1, let t = touches.first, let v = view else { state = .failed; return }
+        start = t.location(in: v.window)
+        downPoint = t.location(in: v)
+        startTime = t.timestamp
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = touches.first, let v = view else { return }
+        let p = t.location(in: v.window)
+        if hypot(p.x - start.x, p.y - start.y) > Self.slop { state = .failed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = touches.first, state == .possible else { return }
+        state = t.timestamp - startTime < 0.5 ? .recognized : .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+
+    override func reset() { super.reset(); start = .zero; downPoint = .zero }
+
+    /// Where the finger first came down, in the given view's coordinates.
+    override func location(in view: UIView?) -> CGPoint {
+        guard let own = self.view else { return super.location(in: view) }
+        return own.convert(downPoint, to: view)
     }
 }
