@@ -4,8 +4,17 @@ import CoreImage.CIFilterBuiltins
 
 struct HostMainView: View {
     @EnvironmentObject var host: HostController
+    @AppStorage("setupDone") private var setupDone = false
 
     var body: some View {
+        if !setupDone && host.trusted.isEmpty {
+            MacSetupView { setupDone = true }
+        } else {
+            dashboard
+        }
+    }
+
+    private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header

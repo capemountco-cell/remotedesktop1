@@ -1,0 +1,69 @@
+import XCTest
+
+final class BillingTests: XCTestCase {
+    private func ent(_ kind: String, active: Bool = true, ends: Date? = nil) -> Entitlement {
+        let f = ISO8601DateFormatter()
+        return Entitlement(active: active, kind: kind, plan: nil, status: nil, ends_at: ends.map { f.string(from: $0) },
+                           pass_expires_at: nil, trial_available: false, email: nil, has_billing: true)
+    }
+
+    func testMoneyFormatting() {
+        XCTAssertEqual(BillingMath.money(499), "$4.99")
+        XCTAssertEqual(BillingMath.money(2999), "$29.99")
+        XCTAssertEqual(BillingMath.money(99), "$0.99")
+        XCTAssertEqual(BillingMath.money(1500), "$15")
+        XCTAssertEqual(BillingMath.money(250), "$2.50")
+    }
+
+    func testAnnualSavings() {
+        // $29.99/yr vs 12 × $4.99 = $59.88 → 50% saved.
+        XCTAssertEqual(BillingMath.annualSavings(annualCents: 2999, monthlyCents: 499), 50)
+        // Black Friday: $15 vs $59.88 → 75%.
+        XCTAssertEqual(BillingMath.annualSavings(annualCents: 1500, monthlyCents: 499), 75)
+        XCTAssertEqual(BillingMath.annualSavings(annualCents: 7000, monthlyCents: 499), 0)
+    }
+
+    func testCanConnectRules() {
+        let now = Date()
+        XCTAssertFalse(BillingMath.canConnect(.none, checkedAt: now, now: now))
+        XCTAssertTrue(BillingMath.canConnect(ent("free"), checkedAt: nil, now: now))
+        XCTAssertTrue(BillingMath.canConnect(ent("subscription", ends: now.addingTimeInterval(86_400 * 20)), checkedAt: now, now: now))
+        // Offline for a week, subscription period still running: keep working.
+        XCTAssertTrue(BillingMath.canConnect(ent("subscription", ends: now.addingTimeInterval(86_400)),
+                                             checkedAt: now.addingTimeInterval(-7 * 86_400), now: now))
+        // Offline past the grace period and past the period end: stop.
+        XCTAssertFalse(BillingMath.canConnect(ent("subscription", ends: now.addingTimeInterval(-86_400)),
+                                              checkedAt: now.addingTimeInterval(-7 * 86_400), now: now))
+        // A pass stops at its end time even when the cache is fresh.
+        XCTAssertFalse(BillingMath.canConnect(ent("pass", ends: now.addingTimeInterval(-60)), checkedAt: now, now: now))
+        XCTAssertTrue(BillingMath.canConnect(ent("pass", ends: now.addingTimeInterval(3_600)), checkedAt: now, now: now))
+        // Never checked with the server: no.
+        XCTAssertFalse(BillingMath.canConnect(ent("trial", ends: now.addingTimeInterval(86_400)), checkedAt: nil, now: now))
+    }
+
+    func testRemainingAndTimeLeft() {
+        let now = Date()
+        XCTAssertEqual(BillingMath.remainingFraction(kind: "pass", endsAt: now.addingTimeInterval(43_200), now: now), 0.5, accuracy: 0.001)
+        XCTAssertEqual(BillingMath.remainingFraction(kind: "none", endsAt: nil, now: now), 0)
+        XCTAssertEqual(BillingMath.timeLeft(until: now.addingTimeInterval(3 * 86_400 + 60), now: now), "3 days left")
+        XCTAssertEqual(BillingMath.timeLeft(until: now.addingTimeInterval(5 * 3_600 + 60), now: now), "5 hours left")
+        XCTAssertEqual(BillingMath.timeLeft(until: now.addingTimeInterval(40 * 60 + 5), now: now), "40 minutes left")
+        XCTAssertEqual(BillingMath.timeLeft(until: now.addingTimeInterval(-5), now: now), "Ended")
+    }
+
+    func testDecodesServerPricing() throws {
+        let json = """
+        {"plans":[{"plan":"annual","amount_cents":2999,"sale_cents":1500,"interval":"year"},
+                  {"plan":"monthly","amount_cents":499,"sale_cents":250,"interval":"month"},
+                  {"plan":"day","amount_cents":99,"sale_cents":99,"interval":null}],
+         "trial_days":4,"promo":{"label":"Black Friday","percent_off":50,"ends_at":"2026-12-08T07:59:59+00:00"},
+         "billing_enabled":true}
+        """
+        let p = try JSONDecoder().decode(Pricing.self, from: Data(json.utf8))
+        XCTAssertEqual(p.price(.annual)?.sale_cents, 1500)
+        XCTAssertTrue(p.price(.monthly)!.onSale)
+        XCTAssertFalse(p.price(.day)!.onSale)
+        XCTAssertNotNil(p.promo?.endsDate)
+        XCTAssertEqual(p.trial_days, 4)
+    }
+}

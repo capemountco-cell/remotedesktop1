@@ -265,7 +265,7 @@ struct GeekSquadView: View {
                                     ProgressView().tint(DeskTheme.geek)
                                     Text("Geek Squad is looking into it…").foregroundStyle(DeskTheme.textSecondary)
                                 }
-                                .font(.system(size: 15))
+                                .font(.system(.subheadline))
                                 .id("thinking")
                             }
                         }
@@ -307,21 +307,21 @@ struct GeekSquadView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    .font(.system(.title2, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 48, height: 48)
                     .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Your IT partner").font(.system(size: 20, weight: .bold))
+                    Text("Your IT partner").font(.system(.title3, weight: .bold))
                     Text(model.session.isConnected ? "Connected to \(model.session.mac.name)" : "Connect to a Mac to run fixes")
-                        .font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                        .font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
                 }
             }
             Text("Describe the problem. Geek Squad checks the Mac with safe, read-only diagnostics, explains what it finds and proposes fixes. Nothing that changes your Mac runs until you tap Run.")
-                .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                .font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(GeekSquadModel.suggestions, id: \.self) { s in
                     Button { model.send(s) } label: {
-                        Text(s).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.leading)
+                        Text(s).font(.system(.footnote, weight: .medium)).multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .padding(.horizontal, 12)
                             .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -338,7 +338,7 @@ struct GeekSquadView: View {
                 dictation.toggle { text in draft = draft.isEmpty ? text : draft + " " + text }
             } label: {
                 Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(dictation.isListening ? DeskTheme.danger : DeskTheme.textPrimary)
                     .frame(width: 44, height: 44)
                     .background(DeskTheme.panelRaised, in: Circle())
@@ -355,7 +355,7 @@ struct GeekSquadView: View {
                 draft = ""
             } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                    .font(.system(.body, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .background(canSend ? DeskTheme.geek : DeskTheme.panelRaised, in: Circle())
             }
@@ -379,20 +379,20 @@ private struct MessageView: View {
             HStack {
                 Spacer(minLength: 40)
                 Text(message.text)
-                    .font(.system(size: 16))
+                    .font(.system(.callout))
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .foregroundStyle(.white)
             }
         case .error:
             Label(message.text, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 14)).foregroundStyle(DeskTheme.warning)
+                .font(.system(.footnote)).foregroundStyle(DeskTheme.warning)
         case .assistant:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "sparkles").foregroundStyle(DeskTheme.geek).font(.system(size: 14, weight: .bold))
                         .padding(.top, 3)
-                    Text(message.text).font(.system(size: 16)).textSelection(.enabled)
+                    Text(message.text).font(.system(.callout)).textSelection(.enabled)
                 }
                 ForEach(message.steps) { run in
                     StepCard(run: run,
@@ -401,7 +401,7 @@ private struct MessageView: View {
                 }
                 if message.steps.filter({ $0.status == .pending }).count > 1 {
                     Button { Task { await model.runAll(in: message.id) } } label: {
-                        Text("Run all").font(.system(size: 15, weight: .semibold))
+                        Text("Run all").font(.system(.subheadline, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(DeskTheme.geek.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
@@ -409,7 +409,7 @@ private struct MessageView: View {
                 }
                 if message.done {
                     Label("Geek Squad finished this one", systemImage: "checkmark.seal.fill")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.success)
+                        .font(.system(.footnote, weight: .semibold)).foregroundStyle(DeskTheme.success)
                 }
                 HStack {
                     Spacer()
@@ -442,16 +442,16 @@ private struct StepCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(run.step.purpose).font(.system(size: 14, weight: .semibold))
+                Text(run.step.purpose).font(.system(.footnote, weight: .semibold))
                 Spacer()
                 Text(run.step.needs_admin ? "\(run.step.riskLevel.label) · admin" : run.step.riskLevel.label)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(.caption2, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(riskColor.opacity(0.18), in: Capsule())
                     .foregroundStyle(riskColor)
             }
             Text(run.step.command)
-                .font(.system(size: 13, design: .monospaced))
+                .font(.system(.footnote, design: .monospaced))
                 .foregroundStyle(DeskTheme.textSecondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -461,13 +461,13 @@ private struct StepCard: View {
             case .pending:
                 HStack(spacing: 10) {
                     Button(action: onRun) {
-                        Text("Run on Mac").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        Text("Run on Mac").font(.system(.subheadline, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(run.step.riskLevel == .high ? DeskTheme.danger : DeskTheme.geek,
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     Button(action: onSkip) {
-                        Text("Skip").font(.system(size: 15, weight: .semibold))
+                        Text("Skip").font(.system(.subheadline, weight: .semibold))
                             .frame(width: 80, height: 44)
                             .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
@@ -475,10 +475,10 @@ private struct StepCard: View {
                 }
                 if run.step.needs_admin {
                     Text("Your Mac will ask for its password. Type it with the Desk keyboard.")
-                        .font(.system(size: 12)).foregroundStyle(DeskTheme.textTertiary)
+                        .font(.system(.caption)).foregroundStyle(DeskTheme.textTertiary)
                 }
             case .running:
-                HStack(spacing: 8) { ProgressView(); Text("Running on your Mac…").font(.system(size: 14)) }
+                HStack(spacing: 8) { ProgressView(); Text("Running on your Mac…").font(.system(.footnote)) }
             case .skipped:
                 Label("Skipped", systemImage: "forward.end").font(.system(size: 13)).foregroundStyle(DeskTheme.textTertiary)
             case .rejected:
@@ -488,17 +488,17 @@ private struct StepCard: View {
                     Button { expanded.toggle() } label: {
                         Label(run.exitCode == 0 ? "Done" : "Finished with exit code \(run.exitCode ?? -1)",
                               systemImage: run.exitCode == 0 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(.footnote, weight: .semibold))
                             .foregroundStyle(run.exitCode == 0 ? DeskTheme.success : DeskTheme.warning)
                             .frame(minHeight: 32)
                     }
                     if expanded || run.output.count < 240 {
                         Text(run.output.isEmpty ? "(no output)" : run.output)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(DeskTheme.textSecondary)
                             .textSelection(.enabled)
                     } else {
-                        Text("Show output (\(run.output.count) characters)").font(.system(size: 12)).foregroundStyle(DeskTheme.accent)
+                        Text("Show output (\(run.output.count) characters)").font(.system(.caption)).foregroundStyle(DeskTheme.accent)
                             .onTapGesture { expanded = true }
                     }
                 }

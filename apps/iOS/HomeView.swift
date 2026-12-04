@@ -13,13 +13,26 @@ struct HomeView: View {
     @State private var renaming: SavedMac?
     @State private var renameText = ""
     @State private var toast: String?
+    @ObservedObject private var billing = BillingStore.shared
+    @AppStorage(Prefs.onboarded) private var onboarded = false
+    @State private var showWelcome = false
+    @State private var showPlan = false
+    @State private var showPaywall = false
+    @State private var pending: PendingConnect?
+
+    /// A connection waiting for the user to start a trial or buy a pass.
+    struct PendingConnect {
+        let mac: SavedMac
+        let code: String?
+        let endpoint: NWEndpoint?
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if store.macs.isEmpty {
-                        OnboardingCards(onAdd: { showAdd = true })
+                        OnboardingCards(onAdd: { showWelcome = true })
                     } else {
                         ForEach(store.macs) { mac in
                             MacCard(mac: mac, nearby: discovery.nearby(for: mac) != nil,
@@ -32,7 +45,7 @@ struct HomeView: View {
                     let unpaired = discovery.nearby.filter { n in !store.macs.contains { $0.deskID == n.deskID && !n.deskID.isEmpty } }
                     if !unpaired.isEmpty {
                         Text("Found on this Wi-Fi")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
+                            .font(.system(.footnote, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
                             .padding(.top, 6)
                         ForEach(unpaired) { n in
                             Button { pairTarget = n } label: {
@@ -41,8 +54,8 @@ struct HomeView: View {
                                         .frame(width: 44, height: 44)
                                         .background(DeskTheme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(n.name).font(.system(size: 17, weight: .semibold))
-                                        Text("Tap to pair").font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                                        Text(n.name).font(.headline)
+                                        Text("Tap to pair").font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(DeskTheme.textTertiary)
@@ -58,6 +71,16 @@ struct HomeView: View {
             .background(DeskTheme.background.ignoresSafeArea())
             .navigationTitle("Your Macs")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showPlan = true } label: {
+                        PlanRing(fraction: BillingMath.remainingFraction(kind: billing.entitlement.kind, endsAt: billing.entitlement.endsDate),
+                                 label: ringLabel, size: 34,
+                                 color: billing.canConnect ? DeskTheme.accent : DeskTheme.danger)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Your plan")
+                    .accessibilityValue(planAccessibilityValue)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showAdd = true } label: {
                         Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
@@ -67,7 +90,7 @@ struct HomeView: View {
             }
             .overlay(alignment: .bottom) {
                 if let toast {
-                    Text(toast).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.center)
+                    Text(toast).font(.system(.footnote, weight: .medium)).multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .padding(20)
@@ -77,7 +100,26 @@ struct HomeView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear { discovery.start() }
+        .onAppear {
+            discovery.start()
+            if !onboarded && store.macs.isEmpty { showWelcome = true }
+        }
+        .task { await billing.refresh() }
+        .onChange(of: billing.message) { _, m in if let m { toast = m; billing.message = nil } }
+        .fullScreenCover(isPresented: $showWelcome) {
+            WelcomeFlow(onPair: { mac, code, endpoint in
+                onboarded = true
+                showWelcome = false
+                startPairing(mac: mac, code: code, endpoint: endpoint)
+            }, onFinish: {
+                onboarded = true
+                showWelcome = false
+            })
+        }
+        .sheet(isPresented: $showPlan) { PlanView() }
+        .sheet(isPresented: $showPaywall, onDismiss: resumePending) {
+            PaywallView(reason: "Start your free trial, or get a 24-hour pass, to connect to your Mac.")
+        }
         .sheet(isPresented: $showAdd) {
             AddMacView { mac, code, endpoint in
                 showAdd = false
@@ -102,6 +144,11 @@ struct HomeView: View {
             SessionView(session: s) { session = nil }
         }
         .onOpenURL { url in
+            if url.scheme == "desk" && url.host == "checkout" {
+                billing.checkoutURL = nil
+                Task { await billing.confirmPurchase() }
+                return
+            }
             // desk://pair links (e.g. scanned with the Camera app)
             guard let p = PairingPayload(string: url.absoluteString) else { return }
             let (mac, code) = AddMacView.mac(from: p)
@@ -109,13 +156,45 @@ struct HomeView: View {
         }
     }
 
+    private var ringLabel: String {
+        let e = billing.entitlement
+        guard billing.canConnect else { return "!" }
+        guard e.kind != "free", let end = e.endsDate else { return "∞" }
+        let secs = end.timeIntervalSinceNow
+        return secs >= 86_400 ? "\(Int(secs / 86_400))" : "\(max(1, Int(secs / 3_600)))h"
+    }
+
+    private var planAccessibilityValue: String {
+        let e = billing.entitlement
+        guard billing.canConnect else { return "No plan. Tap to see plans." }
+        if let end = e.endsDate, e.kind != "free" { return BillingMath.timeLeft(until: end) }
+        return "Active"
+    }
+
+    private func resumePending() {
+        guard let p = pending else { return }
+        pending = nil
+        guard billing.canConnect else { return }
+        if let code = p.code { startPairing(mac: p.mac, code: code, endpoint: p.endpoint) } else { open(p.mac) }
+    }
+
     private func open(_ mac: SavedMac) {
+        guard billing.canConnect else {
+            pending = PendingConnect(mac: mac, code: nil, endpoint: nil)
+            showPaywall = true
+            return
+        }
         let s = SessionController(mac: mac)
         session = s
         s.connect()
     }
 
     private func startPairing(mac: SavedMac, code: String, endpoint: NWEndpoint?) {
+        guard billing.canConnect else {
+            pending = PendingConnect(mac: mac, code: code, endpoint: endpoint)
+            showPaywall = true
+            return
+        }
         let s = SessionController(mac: mac)
         session = s
         s.connect(pairingCode: code, preferred: endpoint)
@@ -138,10 +217,10 @@ struct MacCard: View {
                     .background(LinearGradient(colors: [DeskTheme.panelRaised, DeskTheme.key], startPoint: .top, endPoint: .bottom),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(mac.name).font(.system(size: 19, weight: .semibold))
+                    Text(mac.name).font(.system(.title3, weight: .semibold))
                     HStack(spacing: 6) {
                         Circle().fill(nearby ? DeskTheme.success : DeskTheme.textTertiary).frame(width: 7, height: 7)
-                        Text(statusText).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                        Text(statusText).font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
                     }
                 }
                 Spacer()
@@ -157,7 +236,7 @@ struct MacCard: View {
                 .accessibilityLabel("More for \(mac.name)")
             }
             Button(action: onConnect) {
-                Text("Connect").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                Text("Connect").font(.headline).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -178,9 +257,9 @@ struct OnboardingCards: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Your Mac, in your hands.").font(.system(size: 30, weight: .bold))
+                Text("Your Mac, in your hands.").font(.system(.title, weight: .bold))
                 Text("Control your Mac from your iPhone like you're sitting at it — and get an AI IT partner when something breaks.")
-                    .font(.system(size: 16)).foregroundStyle(DeskTheme.textSecondary)
+                    .font(.system(.callout)).foregroundStyle(DeskTheme.textSecondary)
             }
             .padding(.bottom, 4)
             Step(icon: "arrow.down.app", color: DeskTheme.geek, title: "Open Desk for Mac",
@@ -190,7 +269,7 @@ struct OnboardingCards: View {
             Step(icon: "globe", color: Color(red: 0.12, green: 0.54, blue: 0.54), title: "Take it anywhere",
                  detail: "Add Tailscale to both devices to reach your Mac away from home.")
             Button(action: onAdd) {
-                Text("Add a Mac").font(.system(size: 17, weight: .semibold)).foregroundStyle(.black)
+                Text("Start setup").font(.headline).foregroundStyle(.black)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Color.white, in: Capsule())
             }
@@ -209,8 +288,8 @@ struct OnboardingCards: View {
                     .frame(width: 44, height: 44)
                     .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 17, weight: .semibold))
-                    Text(detail).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                    Text(title).font(.headline)
+                    Text(detail).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -227,13 +306,13 @@ struct PairCodeSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Pair with \(name)").font(.system(size: 22, weight: .bold)).padding(.top, 24)
+            Text("Pair with \(name)").font(.system(.title2, weight: .bold)).padding(.top, 24)
             Text("Enter the 6-digit pairing code shown in Desk on the Mac.")
-                .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+                .font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             TextField("000 000", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                .font(.system(.title, design: .monospaced, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .focused($focused)
                 .frame(minHeight: 60)
@@ -241,7 +320,7 @@ struct PairCodeSheet: View {
             Button {
                 onCode(code.filter(\.isNumber))
             } label: {
-                Text("Pair").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                Text("Pair").font(.headline).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(isValid ? DeskTheme.accent : DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }

@@ -27,8 +27,8 @@ struct AddMacView: View {
                         HStack(spacing: 14) {
                             Image(systemName: "qrcode.viewfinder").font(.system(size: 24)).foregroundStyle(DeskTheme.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Scan the code on your Mac").font(.system(size: 17, weight: .semibold))
-                                Text("Fastest — fills everything in").font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                                Text("Scan the code on your Mac").font(.headline)
+                                Text("Fastest — fills everything in").font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
                             }
                         }
                         .frame(minHeight: 56)
@@ -39,12 +39,12 @@ struct AddMacView: View {
                 Section {
                     TextField("Desk ID (123 456 789)", text: $deskID)
                         .keyboardType(.numberPad)
-                        .font(.system(size: 18, design: .monospaced))
+                        .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 44)
                     TextField("Pairing code", text: $code)
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
-                        .font(.system(size: 18, design: .monospaced))
+                        .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 44)
                     Button {
                         Task { await pairByDeskID() }
@@ -105,7 +105,7 @@ struct AddMacView: View {
                     }
                     .ignoresSafeArea()
                     Text("Point at the QR code in Desk on your Mac")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(.subheadline, weight: .semibold))
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
                         .padding(.top, 24)

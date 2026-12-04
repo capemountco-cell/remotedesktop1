@@ -136,7 +136,7 @@ struct ConnectionCheckView: View {
                 Text("Under 60 ms feels instant. On a slow network choose Data saver in Picture quality.")
                 Text("To reach your Mac away from home, install Tailscale on both devices and sign in to the same account. Desk finds the Mac's Tailscale address automatically.")
             }
-            .font(.system(size: 14))
+            .font(.system(.footnote))
             .foregroundStyle(DeskTheme.textSecondary)
         }
         .navigationTitle("Connection check")

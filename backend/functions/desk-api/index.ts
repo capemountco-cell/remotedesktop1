@@ -61,7 +61,6 @@ Deno.serve(async (req) => {
           openai: Boolean(openaiKey()),
           elevenlabs: Boolean(elevenKey()),
           stripe: Boolean(Deno.env.get("STRIPE_SECRET_KEY")),
-          secret_names: Object.keys(Deno.env.toObject()).filter((k) => !/^(SUPABASE_|DENO|PATH|HOME|SB_|HOSTNAME)/.test(k)).sort(),
           model: OPENAI_MODEL,
         });
       case "register":
@@ -310,6 +309,10 @@ const PLANS = {
 type PlanKey = keyof typeof PLANS;
 const TRIAL_DAYS = 4;
 
+function billingEnabled() {
+  return Boolean(Deno.env.get("STRIPE_SECRET_KEY"));
+}
+
 async function stripe(path: string, form?: Record<string, string>, method?: string) {
   const key = Deno.env.get("STRIPE_SECRET_KEY");
   if (!key) throw new Error("stripe_not_configured");
@@ -343,7 +346,12 @@ async function pricing() {
     const sale = promo && k !== "day" ? Math.round(base * (100 - promo.percent_off) / 100) : base;
     return { plan: k, amount_cents: base, sale_cents: sale, interval: PLANS[k].interval };
   };
-  return { plans: [price("annual"), price("monthly"), price("day")], trial_days: TRIAL_DAYS, promo };
+  return {
+    plans: [price("annual"), price("monthly"), price("day")],
+    trial_days: TRIAL_DAYS,
+    promo,
+    billing_enabled: billingEnabled(),
+  };
 }
 
 async function priceID(k: PlanKey) {
@@ -442,6 +450,13 @@ async function syncFromStripe(a: Account): Promise<Account> {
 
 function entitlementOf(a: Account) {
   const now = Date.now();
+  if (!billingEnabled()) {
+    // Payments not switched on yet: everyone gets full access.
+    return {
+      active: true, kind: "free", plan: null, status: null, ends_at: null, pass_expires_at: null,
+      trial_available: false, email: a.email, has_billing: false,
+    };
+  }
   const subActive = ["trialing", "active", "past_due"].includes(a.sub_status ?? "") &&
     (!a.sub_period_end || Date.parse(a.sub_period_end) > now - 3 * 86400_000);
   const passActive = a.pass_expires_at && Date.parse(a.pass_expires_at) > now;
@@ -480,6 +495,7 @@ async function entitlement(b: Record<string, unknown>) {
 async function checkout(b: Record<string, unknown>) {
   const a = await authAccount(b);
   if (!a) return json({ error: "unauthorized" }, 401);
+  if (!billingEnabled()) return json({ error: "billing_not_configured" }, 503);
   const plan = String(b.plan ?? "") as PlanKey;
   if (!(plan in PLANS)) return json({ error: "bad_plan" }, 400);
   let customer = a.stripe_customer_id;
@@ -497,7 +513,6 @@ async function checkout(b: Record<string, unknown>) {
     "metadata[desk_plan]": plan,
     success_url: `${back}success`,
     cancel_url: `${back}cancel`,
-    "customer_update[address]": "auto",
   };
   if (plan === "day") {
     form.mode = "payment";
@@ -505,7 +520,12 @@ async function checkout(b: Record<string, unknown>) {
   } else {
     form.mode = "subscription";
     form["subscription_data[metadata][desk_account]"] = a.id;
-    if (!a.trial_used) form["subscription_data[trial_period_days]"] = String(TRIAL_DAYS);
+    if (!a.trial_used) {
+      form["subscription_data[trial_period_days]"] = String(TRIAL_DAYS);
+      // No card needed to start the trial; Stripe emails a reminder to add one before it ends.
+      form.payment_method_collection = "if_required";
+      form["subscription_data[trial_settings][end_behavior][missing_payment_method]"] = "cancel";
+    }
     const promo = await currentPromo();
     if (promo) form["discounts[0][coupon]"] = await promoCoupon(promo.percent_off);
     else form.allow_promotion_codes = "true";

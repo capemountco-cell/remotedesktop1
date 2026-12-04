@@ -37,7 +37,7 @@ struct SessionView: View {
                 if let notice = session.notice ?? dictation.error ?? (dictation.isListening ? listeningText : nil) {
                     VStack {
                         Text(notice)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(.footnote, weight: .medium))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .background(.ultraThinMaterial, in: Capsule())
@@ -49,6 +49,8 @@ struct SessionView: View {
                 }
             }
         }
+        // The live session is a dense control surface; cap text growth there so controls stay usable.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .preferredColorScheme(.dark)
         .statusBarHidden(session.isConnected)
         .persistentSystemOverlays(.hidden)
@@ -170,7 +172,7 @@ struct TrackpadWell: View {
             VStack(spacing: 6) {
                 Image(systemName: "hand.point.up.left").font(.system(size: 18))
                 Text("Tap to click · two fingers to scroll or right-click · hold to drag")
-                    .font(.system(size: 11))
+                    .font(.system(.caption2))
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(DeskTheme.textTertiary.opacity(0.6))
@@ -186,10 +188,10 @@ struct ConnectionBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: quality.symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(.caption2, weight: .semibold))
                 .foregroundStyle(quality.color)
             if let ms = session.latencyMs {
-                Text("\(ms) ms").font(.system(size: 11, weight: .semibold, design: .rounded))
+                Text("\(ms) ms").font(.system(.caption2, design: .rounded, weight: .semibold))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -269,7 +271,7 @@ struct ToolbarIcon: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(.callout, weight: .medium))
                 .foregroundStyle(active ? DeskTheme.accent : tint)
                 .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
                 .background(active ? DeskTheme.accent.opacity(0.18) : Color.clear, in: Circle())
@@ -285,7 +287,7 @@ struct TextKey: View {
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .font(.system(.footnote, design: .rounded, weight: .semibold))
                 .foregroundStyle(DeskTheme.textPrimary)
                 .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
         }
@@ -315,7 +317,7 @@ struct BottomBar: View {
                 dictation.toggle { text in session.send(.typeText(text)) }
             } label: {
                 Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(.title3, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 54, height: 54)
                     .background(dictation.isListening ? DeskTheme.danger : DeskTheme.accent, in: Circle())
@@ -340,11 +342,11 @@ struct ConnectingView: View {
         VStack(spacing: 18) {
             Spacer()
             ProgressView().controlSize(.large).tint(.white)
-            Text(name).font(.system(size: 22, weight: .bold))
-            Text(text).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+            Text(name).font(.system(.title2, weight: .bold))
+            Text(text).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             Spacer()
             Button("Cancel", action: onCancel)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
                 .padding(.horizontal, 24).padding(.bottom, 20)
@@ -363,17 +365,17 @@ struct FailedView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "bolt.horizontal.circle")
-                .font(.system(size: 54)).foregroundStyle(DeskTheme.warning)
-            Text("Can't connect to \(name)").font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
-            Text(reason).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+                .font(.system(.largeTitle)).foregroundStyle(DeskTheme.warning)
+            Text("Can't connect to \(name)").font(.system(.title2, weight: .bold)).multilineTextAlignment(.center)
+            Text(reason).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             Spacer()
             Button(action: onRetry) {
-                Text("Try again").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                Text("Try again").font(.headline).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
             }
             Button(action: onClose) {
-                Text("Back to my Macs").font(.system(size: 17, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                Text("Back to my Macs").font(.headline).foregroundStyle(DeskTheme.textPrimary)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
             }
