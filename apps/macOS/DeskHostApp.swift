@@ -99,9 +99,9 @@ enum MenuBarIcon {
     }()
 
     private static let connectedImage: NSImage = {
-        // Proportions of the reference: the glyph about 55% of the pill's height, the pill 2.2× as wide as tall.
-        let pill = NSSize(width: 44, height: 20)
-        let glyphHeight: CGFloat = 11
+        // Measured from the reference: the pill 1.67× as wide as tall, the glyph about 52% of its height.
+        let pill = NSSize(width: 33, height: 20)
+        let glyphHeight: CGFloat = 10.5
         let g = NSSize(width: glyph.size.width / max(glyph.size.height, 1) * glyphHeight, height: glyphHeight)
         let image = NSImage(size: pill, flipped: false) { rect in
             NSColor(srgbRed: 0.188, green: 0.820, blue: 0.345, alpha: 1).setFill() // DeskTheme.success
