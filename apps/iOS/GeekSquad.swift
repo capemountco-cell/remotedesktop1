@@ -491,7 +491,7 @@ extension GeekSquadModel {
         if messages.last?.steps.contains(where: { $0.status == .running }) == true { return "Working on your Mac…" }
         if thinking { return "Thinking…" }
         if messages.last?.steps.contains(where: { $0.status == .pending }) == true { return "Waiting for your OK" }
-        return session.isConnected ? "Connected to \(session.mac.name)" : "Mac not connected"
+        return session.isConnected ? "Connected" : "Not connected"
     }
 
     /// Beside the typing dots.
@@ -522,7 +522,7 @@ struct EmmaAvatar: View {
     var online: Bool? = nil
 
     var body: some View {
-        Image("Emma")
+        Image("EmmaFace")
             .resizable()
             .scaledToFill()
         .frame(width: size, height: size)
@@ -538,15 +538,15 @@ struct EmmaAvatar: View {
     }
 }
 
-/// Emma's photo in a circle, framed on her face and shoulders, for the welcome screen and calls.
+/// Emma's photo in a circle, cropped to her head and shoulders, for the welcome screen and calls.
 struct EmmaPortrait: View {
     var size: CGFloat
 
     var body: some View {
-        Image("Emma")
+        Image("EmmaFace")
             .resizable()
             .scaledToFill()
-            .frame(width: size, height: size, alignment: .top)
+            .frame(width: size, height: size)
             .clipShape(Circle())
             .accessibilityHidden(true)
     }
