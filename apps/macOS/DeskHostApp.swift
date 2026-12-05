@@ -15,9 +15,12 @@ struct DeskHostApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
-        .commands {
-            // Desk ▸ Settings… (⌘,) opens the settings sheet in Desk's window instead of a separate window.
-            CommandGroup(replacing: .appSettings) { SettingsMenuItem(host: host) }
+
+        // Desk ▸ Settings… (⌘,): a standard Mac Settings window with General, iPhones and Activity tabs.
+        Settings {
+            HostSettingsView()
+                .environmentObject(host)
+                .preferredColorScheme(.dark)
         }
 
         MenuBarExtra {
@@ -27,20 +30,6 @@ struct DeskHostApp: App {
                 .accessibilityLabel(host.sessions.isEmpty ? "Desk" : "Desk, connected")
         }
         .menuBarExtraStyle(.window)
-    }
-}
-
-private struct SettingsMenuItem: View {
-    @ObservedObject var host: HostController
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button("Settings…") {
-            openWindow(id: "main")
-            NSApp.activate(ignoringOtherApps: true)
-            host.showSettings = true
-        }
-        .keyboardShortcut(",")
     }
 }
 

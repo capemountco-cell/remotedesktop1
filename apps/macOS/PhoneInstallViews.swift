@@ -16,10 +16,14 @@ struct PhoneInstallPanel: View {
             case .working, .needsCode:
                 progress
             case .done:
-                PhoneNotice(good: true, title: "Desk is on your iPhone",
-                            detail: "On the iPhone, open Settings › General › VPN & Device Management, tap your Apple ID and tap Trust. Then open Desk. (On iOS 16 or later, also turn on Settings › Privacy & Security › Developer Mode the first time.)")
-                Button("Done") { installer.dismissResult(); onFinished?() }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                TrustSteps()
+                Button {
+                    installer.dismissResult(); onFinished?()
+                } label: {
+                    Text("I've trusted it").font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .keyboardShortcut(.defaultAction)
             default:
                 if case .failed(let message) = installer.phase {
                     PhoneNotice(good: false, title: "Not installed yet", detail: message) { installer.dismissResult() }
@@ -117,6 +121,46 @@ struct PhoneInstallPanel: View {
     }
 }
 
+/// After installing: the steps to trust Desk on the iPhone, as a numbered checklist.
+struct TrustSteps: View {
+    private let steps: [LocalizedStringKey] = [
+        "On your iPhone, open **Settings › General › VPN & Device Management**",
+        "Tap your Apple ID, then tap **Trust**",
+        "First time only: turn on **Privacy & Security › Developer Mode**",
+        "Open **Desk** and scan the code on this Mac",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(DeskTheme.success)
+                    .accessibilityHidden(true)
+                Text("Desk is on your iPhone").font(.headline)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(steps.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("\(i + 1)")
+                            .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 20, height: 20)
+                            .background(DeskTheme.accent, in: Circle())
+                            .accessibilityHidden(true)
+                        Text(steps[i])
+                            .font(.system(size: 13))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text("Step \(i + 1): ") + Text(steps[i]))
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DeskTheme.success.opacity(0.10), in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous).strokeBorder(DeskTheme.success.opacity(0.35)))
+    }
+}
+
 struct PhoneNotice: View {
     let good: Bool
     let title: String
@@ -156,7 +200,7 @@ struct PhoneAppCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(subtitleColor)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(subtitleColor)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -176,7 +220,10 @@ struct PhoneAppCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Put Desk on your iPhone").font(.title2.weight(.bold))
                 PhoneInstallPanel(onFinished: { showInstall = false })
-                HStack { Spacer(); Button("Close") { showInstall = false }.keyboardShortcut(.cancelAction) }
+                // After installing, "I've trusted it" is the one way out.
+                if installer.phase != .done {
+                    HStack { Spacer(); Button("Close") { showInstall = false }.keyboardShortcut(.cancelAction) }
+                }
             }
             .padding(20)
             .frame(width: 340)

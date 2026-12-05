@@ -93,12 +93,12 @@ struct MacSetupView: View {
         VStack(spacing: 14) {
             Text("All set! Scan this with your iPhone")
                 .font(.system(.title, design: .serif)).multilineTextAlignment(.center)
-            Text("Open Desk on your iPhone and tap **Open the camera**.")
+            Text("On your iPhone, open Desk, tap **+** and scan this code.")
                 .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             QRCodeView(text: host.pairingPayload.url.absoluteString)
                 .frame(width: 200, height: 200)
-                .padding(14)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(16)   // about 8% of the code's size
+                .background(Color.white, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
                 .accessibilityLabel("Pairing code picture")
             Text("Desk ID \(DeskID.format(host.deskID)) · code \(PairCode.format(host.pairCode))")
                 .font(.system(.callout, design: .monospaced)).textSelection(.enabled)

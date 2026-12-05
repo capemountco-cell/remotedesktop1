@@ -3,7 +3,7 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 
 /// Desk's window: small and fixed, like a utility. It answers one question: is my iPhone able to use this Mac?
-/// Everything you set once lives in Settings, a sheet inside this window.
+/// Everything you set once lives in Desk ▸ Settings… (⌘,), a window of its own.
 struct HostMainView: View {
     @EnvironmentObject var host: HostController
     @AppStorage("setupDone") private var setupDone = false
@@ -22,11 +22,6 @@ struct HostMainView: View {
         .background(DeskTheme.background)
         .foregroundStyle(DeskTheme.textPrimary)
         .phoneCodeSheet()
-        .sheet(isPresented: $host.showSettings) {
-            HostSettingsView()
-                .environmentObject(host)
-                .preferredColorScheme(.dark)
-        }
     }
 }
 
@@ -42,6 +37,7 @@ enum HomeState: Equatable {
 
 struct CompactHome: View {
     @EnvironmentObject var host: HostController
+    @Environment(\.openSettings) private var openSettings
     @State private var pairingAnother = false
 
     private var state: HomeState {
@@ -58,7 +54,7 @@ struct CompactHome: View {
             header
             hero
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .deskCard()
+                .deskCard(padding: state == .connected ? 12 : 16)
                 .animation(.easeInOut(duration: 0.2), value: state)
             PhoneAppCard()
             AwakeRow()
@@ -82,8 +78,8 @@ struct CompactHome: View {
 
     private var statusText: String {
         switch state {
-        case .unreachable: return "Not reachable"
-        case .fixScreen, .fixAccessibility: return "Needs a fix"
+        case .unreachable: return "Can't Be Reached"
+        case .fixScreen, .fixAccessibility: return "Needs a Fix"
         case .connected: return "Connected"
         case .pairing, .ready: return host.listening ? "Ready" : "Starting…"
         }
@@ -105,11 +101,11 @@ struct CompactHome: View {
         case .fixScreen:
             ProblemHero(title: "Your iPhone can't see this screen",
                         detail: "macOS needs Screen Recording turned on again for Desk. This is normal after an update.",
-                        buttonTitle: "Fix Screen Recording", permission: .screen)
+                        buttonTitle: "Fix Screen Recording…", permission: .screen)
         case .fixAccessibility:
             ProblemHero(title: "Your taps can't control this Mac",
                         detail: "macOS needs Accessibility turned on again for Desk. This is normal after an update.",
-                        buttonTitle: "Fix Accessibility", permission: .accessibility)
+                        buttonTitle: "Fix Accessibility…", permission: .accessibility)
         case .connected:
             ConnectedHero()
         case .pairing:
@@ -121,13 +117,16 @@ struct CompactHome: View {
 
     private var footer: some View {
         HStack {
-            Button { host.showSettings = true } label: {
-                Label("Settings", systemImage: "gearshape")
+            Button {
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            } label: {
+                Label("Settings…", systemImage: "gearshape")
             }
             .buttonStyle(.borderless)
             Spacer()
             Text(host.addresses.first.map { "This Mac: \($0)" } ?? "No network")
-                .font(.system(size: 11)).foregroundStyle(DeskTheme.textTertiary)
+                .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
                 .textSelection(.enabled)
         }
         .font(.system(size: 12))
@@ -141,9 +140,9 @@ private struct HeroIcon: View {
     let tint: Color
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 30, weight: .semibold))
+            .font(.system(size: 24, weight: .semibold))
             .foregroundStyle(tint)
-            .frame(width: 72, height: 72)
+            .frame(width: 56, height: 56)   // leaves room for the 20pt serif titles in the fixed window
             .background(tint.opacity(0.14), in: Circle())
             .overlay(Circle().stroke(tint.opacity(0.35), lineWidth: 1.5))
             .accessibilityHidden(true)
@@ -171,7 +170,7 @@ private struct ProblemHero: View {
         VStack(spacing: 12) {
             Spacer(minLength: 0)
             HeroIcon(symbol: "exclamationmark.triangle.fill", tint: DeskTheme.warning)
-            Text(title).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.center)
+            Text(title).font(.system(size: 20, weight: .semibold, design: .serif)).multilineTextAlignment(.center)
             Text(asked ? "Turn on the switch next to Desk. If Desk isn't listed, click + and choose it in Applications. Then restart Desk." : detail)
                 .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -208,8 +207,8 @@ private struct ReadyHero: View {
         VStack(spacing: 12) {
             Spacer(minLength: 0)
             HeroIcon(symbol: "checkmark", tint: DeskTheme.success)
-            Text("Ready when you are").font(.system(size: 19, weight: .semibold))
-            Text("Open Desk on \(phoneName) and tap Connect. You can close this window; Desk keeps running in the menu bar.")
+            Text("Ready when you are").font(.system(size: 20, weight: .semibold, design: .serif))
+            Text("On \(phoneName), open Desk and tap **Connect**. You can close this window; Desk keeps running in the menu bar.")
                 .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -218,33 +217,29 @@ private struct ReadyHero: View {
     }
 }
 
+/// What the iPhone sees, who is connected, and the apps it can switch between.
 private struct ConnectedHero: View {
     @EnvironmentObject var host: HostController
-    var body: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 0)
-            HeroIcon(symbol: "iphone.radiowaves.left.and.right", tint: DeskTheme.success)
-            ForEach(host.sessions) { s in ConnectedLine(session: s) }
-            Spacer(minLength: 0)
-            Button {
-                host.sessions.forEach { $0.disconnect() }
-            } label: {
-                Text(host.sessions.count > 1 ? "Disconnect all" : "Disconnect").frame(maxWidth: .infinity)
-            }
-            .controlSize(.large)
-        }
-    }
-}
+    @StateObject private var preview = ScreenPreview()
 
-private struct ConnectedLine: View {
-    @ObservedObject var session: HostSession
     var body: some View {
-        VStack(spacing: 3) {
-            Text("\(session.deviceName) is connected").font(.system(size: 17, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text(session.connectedAt.map { "Since \($0.formatted(date: .omitted, time: .shortened))" } ?? "Securing the connection…")
-                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 10) {
+            // Takes the room left over: up to 170pt, less when the apps row needs the space.
+            LiveScreenPicture(preview: preview, height: nil, cornerRadius: DeskTheme.radiusSmall)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(host.sessions) { session in
+                    ConnectedDeviceRow(session: session, nameSize: 15)
+                    SharedAppsRow(session: session)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            PanelButton(title: host.sessions.count > 1 ? "Disconnect All" : "Disconnect", color: DeskTheme.danger) {
+                host.sessions.forEach { $0.disconnect() }
+            }
         }
+        .onAppear { preview.watching = true }
+        .onDisappear { preview.watching = false }
     }
 }
 
@@ -254,12 +249,21 @@ private struct PairingHero: View {
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text("Scan with Desk on your iPhone").font(.system(size: 15, weight: .semibold))
+        VStack(spacing: 8) {
+            Text("Pair your iPhone").font(.system(size: 20, weight: .semibold, design: .serif))
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .trailing) {
+                    if canCancel {
+                        Button("Done", action: onCancel).buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
+            Text("On your iPhone, open Desk, tap **+** and scan this code.")
+                .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             QRCodeView(text: host.pairingPayload.url.absoluteString)
-                .frame(width: 150, height: 150)
-                .padding(10)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(width: 116, height: 116)
+                .padding(9)   // about 8% of the code's size
+                .background(Color.white, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
                 .accessibilityLabel("Pairing code picture")
             if let until = host.pairingLockedUntil {
                 Text("Too many wrong codes. Try again at \(until.formatted(date: .omitted, time: .shortened)).")
@@ -273,15 +277,13 @@ private struct PairingHero: View {
                         .accessibilityLabel("New pairing code")
                 }
             }
-            if canCancel {
-                Button("Done", action: onCancel).buttonStyle(.link).font(.system(size: 12))
-            }
         }
     }
 
     private func codeColumn(_ label: String, _ value: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
-            Text(label).font(.system(size: 10, weight: .medium)).foregroundStyle(DeskTheme.textTertiary)
+            Text(label.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.5)
+                .foregroundStyle(DeskTheme.textSecondary)
             Text(value).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(color)
                 .textSelection(.enabled)
         }

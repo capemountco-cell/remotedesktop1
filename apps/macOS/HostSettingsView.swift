@@ -1,46 +1,23 @@
 import SwiftUI
 import AppKit
 
-/// Desk ▸ Settings… (⌘,): the things you set once. A sheet that slides down inside Desk's window,
-/// with General, iPhones and Activity as tabs. Done or Esc closes it.
+/// Desk ▸ Settings… (⌘,): the things you set once, in a standard Mac Settings window
+/// with General, iPhones and Activity tabs.
 struct HostSettingsView: View {
-    enum Tab: String, CaseIterable, Identifiable {
-        case general = "General", iphones = "iPhones", activity = "Activity"
-        var id: String { rawValue }
-    }
-
-    @State private var tab: Tab = .general
-    @Environment(\.dismiss) private var dismiss
+    static let width: CGFloat = 520
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Settings").font(.system(size: 15, weight: .bold))
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
-            Picker("Section", selection: $tab) {
-                ForEach(Tab.allCases) { t in Text(t.rawValue).tag(t) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 16)
-            .padding(.bottom, 4)
-            Group {
-                switch tab {
-                case .general: GeneralSettings()
-                case .iphones: DevicesSettings()
-                case .activity: ActivitySettings()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        TabView {
+            GeneralSettings()
+                .frame(width: Self.width, height: 600)
+                .tabItem { Label("General", systemImage: "gearshape") }
+            DevicesSettings()
+                .frame(width: Self.width, height: 400)
+                .tabItem { Label("iPhones", systemImage: "iphone") }
+            ActivitySettings()
+                .frame(width: Self.width, height: 420)
+                .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
         }
-        .frame(width: HostMainView.size.width - 10, height: HostMainView.size.height - 20)
-        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
-        .onExitCommand { dismiss() }
     }
 }
 
@@ -77,7 +54,17 @@ private struct GeneralSettings: View {
                 Toggle("Find this Mac by Desk ID", isOn: $host.publishDeskID)
                 LabeledContent("Desk ID", value: DeskID.format(host.deskID))
                 LabeledContent("Port", value: String(host.port))
-                LabeledContent("Addresses", value: host.addresses.isEmpty ? "No network" : host.addresses.joined(separator: ", "))
+                LabeledContent("Addresses") {
+                    if host.addresses.isEmpty {
+                        Text("No network")
+                    } else {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(host.addresses, id: \.self) { address in
+                                Text(address).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
                 LabeledContent("Status", value: host.registryStatus)
                 if let e = host.listenerError { Text(e).foregroundStyle(.red) }
             } header: { Text("Connection") } footer: {
@@ -91,6 +78,7 @@ private struct GeneralSettings: View {
 
 private struct DevicesSettings: View {
     @EnvironmentObject var host: HostController
+    @State private var pendingRemoval: TrustedDevice?
 
     var body: some View {
         Form {
@@ -107,7 +95,7 @@ private struct DevicesSettings: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Remove", role: .destructive) { host.forget(d) }
+                        Button("Remove", role: .destructive) { pendingRemoval = d }
                     }
                 }
             }
@@ -127,6 +115,16 @@ private struct DevicesSettings: View {
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog(pendingRemoval.map { "Remove \"\($0.name)\"?" } ?? "Remove iPhone?",
+                            isPresented: Binding(get: { pendingRemoval != nil },
+                                                 set: { if !$0 { pendingRemoval = nil } }),
+                            titleVisibility: .visible,
+                            presenting: pendingRemoval) { device in
+            Button("Remove", role: .destructive) { host.forget(device) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It will need to scan the code again to connect.")
+        }
     }
 
     private func fix(_ p: DeskPermission) {

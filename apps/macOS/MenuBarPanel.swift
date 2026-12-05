@@ -7,15 +7,19 @@ import AppKit
 struct MenuBarPanel: View {
     @EnvironmentObject var host: HostController
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     @StateObject private var preview = ScreenPreview()
 
-    private enum PanelState { case fixScreen, fixAccess, connected, ready }
+    /// Same order as the main window (CompactHome): most urgent first.
+    private enum PanelState { case unreachable, fixScreen, fixAccess, connected, starting, ready }
 
     private var state: PanelState {
+        if host.listenerError != nil && !host.listening { return .unreachable }
         if host.screenStalled || !host.screenPermission { return .fixScreen }
         if !host.accessibilityPermission { return .fixAccess }
         if !host.sessions.isEmpty { return .connected }
+        if !host.listening { return .starting }
         return .ready
     }
 
@@ -55,9 +59,13 @@ struct MenuBarPanel: View {
             Spacer()
             ZStack {
                 Circle().fill(discColor)
-                Image(systemName: discSymbol)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
+                if state == .starting {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: discSymbol)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
             }
             .frame(width: 44, height: 44)
             .accessibilityElement()
@@ -69,32 +77,40 @@ struct MenuBarPanel: View {
 
     private var discColor: Color {
         switch state {
-        case .fixScreen, .fixAccess: return DeskTheme.warning
+        case .unreachable, .fixScreen, .fixAccess: return DeskTheme.warning
         case .connected: return DeskTheme.success
+        case .starting: return Color.gray
         case .ready: return DeskTheme.accent
         }
     }
 
     private var discSymbol: String {
         switch state {
+        case .unreachable: return "wifi.exclamationmark"
         case .fixScreen, .fixAccess: return "exclamationmark.triangle.fill"
         case .connected: return "iphone.gen3.radiowaves.left.and.right"
-        case .ready: return "hand.tap.fill"
+        case .starting: return "hourglass"   // not shown: the disc shows a spinner instead
+        case .ready: return "checkmark"
         }
     }
 
+    /// The same status words as the pill in Desk's window.
     private var statusLabel: String {
         switch state {
-        case .fixScreen, .fixAccess: return "Needs you"
+        case .unreachable: return "Can't Be Reached"
+        case .fixScreen, .fixAccess: return "Needs a Fix"
         case .connected: return "Connected"
+        case .starting: return "Starting…"
         case .ready: return "Ready"
         }
     }
 
     private var sectionTitle: String {
         switch state {
-        case .fixScreen, .fixAccess: return "Needs You"
+        case .unreachable: return "Can't Be Reached"
+        case .fixScreen, .fixAccess: return "Needs a Fix"
         case .connected: return "Currently Sharing"
+        case .starting: return "Starting…"
         case .ready: return "Ready to Share"
         }
     }
@@ -103,8 +119,20 @@ struct MenuBarPanel: View {
 
     @ViewBuilder private var content: some View {
         switch state {
+        case .unreachable:
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Your iPhone can't reach this Mac").font(.system(size: 13, weight: .semibold))
+                Text(host.listenerError ?? "")
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        case .starting:
+            Text("Desk is getting ready for your iPhone. This takes a moment.")
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         case .connected:
-            livePicture
+            LiveScreenPicture(preview: preview)
             ForEach(host.sessions) { session in
                 ConnectedDeviceRow(session: session)
                 SharedAppsRow(session: session)
@@ -114,11 +142,11 @@ struct MenuBarPanel: View {
             HStack(alignment: .center, spacing: 12) {
                 QRCodeView(text: host.pairingPayload.url.absoluteString)
                     .frame(width: 72, height: 72)
-                    .padding(6)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(6)   // about 8% of the code's size
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
                     .accessibilityLabel("Pairing code picture")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Open Desk on your iPhone and tap **Connect**, or scan this to pair a new one.")
+                    Text("On your iPhone, open Desk and tap **Connect**, or tap **+** to pair a new one.")
                         .font(.system(size: 13)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Code \(PairCode.format(host.pairCode))")
@@ -134,33 +162,6 @@ struct MenuBarPanel: View {
             problem(title: "Your taps can't control this Mac",
                     detail: "macOS needs Accessibility turned on again for Desk. This is normal after an update.")
         }
-    }
-
-    private var livePicture: some View {
-        ZStack(alignment: .topLeading) {
-            Group {
-                if let image = preview.image {
-                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Rectangle().fill(.quaternary)
-                        .overlay { ProgressView().controlSize(.small) }
-                }
-            }
-            .frame(height: 150)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            HStack(spacing: 4) {
-                Circle().fill(Color.red).frame(width: 6, height: 6)
-                Text("LIVE").font(.system(size: 10, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7).frame(height: 18)
-            .background(.black.opacity(0.55), in: Capsule())
-            .padding(8)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
-        .accessibilityLabel("What your iPhone sees")
     }
 
     private var awakeRow: some View {
@@ -194,6 +195,10 @@ struct MenuBarPanel: View {
 
     @ViewBuilder private var bigButton: some View {
         switch state {
+        case .unreachable:
+            PanelButton(title: "Restart Desk", color: DeskTheme.accent) { MacSetupView.relaunch() }
+        case .starting:
+            PanelButton(title: "Open Desk", color: DeskTheme.accent) { openMain() }
         case .connected:
             PanelButton(title: host.sessions.count > 1 ? "Disconnect All" : "Disconnect", color: .red) {
                 host.sessions.forEach { $0.disconnect() }
@@ -211,9 +216,9 @@ struct MenuBarPanel: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            Button { openMain(); host.showSettings = true } label: { Label("Settings…", systemImage: "gearshape") }
+            Button { showSettings() } label: { Label("Settings…", systemImage: "gearshape") }
                 .keyboardShortcut(",")
-            if state != .ready {
+            if state != .ready && state != .starting {
                 Button("Open Desk") { openMain() }
             }
             Spacer()
@@ -237,10 +242,54 @@ struct MenuBarPanel: View {
         NSApp.activate(ignoringOtherApps: true)
         dismiss()
     }
+
+    private func showSettings() {
+        dismiss()
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
+    }
 }
 
-private struct ConnectedDeviceRow: View {
+/// A live, slowly refreshed picture of what the iPhone sees, with a red LIVE badge.
+/// The owner turns `preview.watching` on only while it's on screen.
+struct LiveScreenPicture: View {
+    @ObservedObject var preview: ScreenPreview
+    /// A fixed height, or nil to take the room left over (between 110 and 170pt).
+    var height: CGFloat? = 150
+    var cornerRadius: CGFloat = 8
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Group {
+                if let image = preview.image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Rectangle().fill(.quaternary)
+                        .overlay { ProgressView().controlSize(.small) }
+                }
+            }
+            .frame(minHeight: height ?? 110, maxHeight: height ?? 170)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            HStack(spacing: 4) {
+                Circle().fill(Color.red).frame(width: 6, height: 6)
+                Text("LIVE").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7).frame(height: 18)
+            .background(.black.opacity(0.55), in: Capsule())
+            .padding(8)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(.separator))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("What your iPhone sees")
+    }
+}
+
+struct ConnectedDeviceRow: View {
     @ObservedObject var session: HostSession
+    var nameSize: CGFloat = 13
 
     var body: some View {
         HStack(spacing: 10) {
@@ -249,7 +298,7 @@ private struct ConnectedDeviceRow: View {
                 .frame(width: 32, height: 32)
                 .background(DeskTheme.success.opacity(0.18), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(session.deviceName).font(.system(size: 13, weight: .semibold))
+                Text(session.deviceName).font(.system(size: nameSize, weight: .semibold))
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(since(context.date)).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
@@ -268,7 +317,7 @@ private struct ConnectedDeviceRow: View {
 }
 
 /// The apps the iPhone sees, as on its app row: the one in front in color, the rest greyed, fading as you switch.
-private struct SharedAppsRow: View {
+struct SharedAppsRow: View {
     @ObservedObject var session: HostSession
 
     var body: some View {
@@ -307,7 +356,7 @@ private struct SharedAppsRow: View {
 }
 
 /// The wide, rounded button at the bottom of the band, as in the system sharing panel.
-private struct PanelButton: View {
+struct PanelButton: View {
     let title: String
     let color: Color
     let action: () -> Void

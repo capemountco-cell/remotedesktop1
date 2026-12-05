@@ -51,8 +51,6 @@ struct HostIdentity: Codable {
 /// The Mac side of Desk: listens for iPhones, authenticates them, and owns their sessions.
 final class HostController: ObservableObject, HostAuthenticator {
     static let shared = HostController()
-    /// Settings shows as a sheet inside Desk's window, not a window of its own.
-    @Published var showSettings = false
 
     @Published private(set) var deskID: String
     @Published private(set) var pairCode = PairCode.generate()
