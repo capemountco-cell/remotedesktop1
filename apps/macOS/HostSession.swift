@@ -19,6 +19,8 @@ final class HostSession: ObservableObject, Identifiable {
     @Published private(set) var deviceName = "iPhone"
     @Published private(set) var deviceID = ""
     @Published private(set) var connectedAt: Date?
+    /// The Mac apps the phone's app row shows right now (the front one is marked active).
+    @Published private(set) var sharedApps: [RunningApp] = []
     @Published private(set) var framesSent = 0
     /// Connected, but no frame has gone out for a while.
     @Published private(set) var stalled = false
@@ -169,6 +171,7 @@ final class HostSession: ObservableObject, Identifiable {
         var byID: [String: NSRunningApplication] = [:]
         for app in apps { if let id = app.bundleIdentifier, byID[id] == nil { byID[id] = app } }
         let list = appOrder.compactMap { byID[$0] }.map { MacSystem.runningApp($0, frontmost: front) }
+        sharedApps = list
         link.send(.apps(list))
     }
 

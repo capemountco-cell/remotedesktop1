@@ -355,7 +355,10 @@ struct AppDock: View {
                                     }
                                 }
                                 .frame(width: 30, height: 30)
-                                Circle().fill(app.isActive ? Color.white.opacity(0.8) : .clear).frame(width: 4, height: 4)
+                                .activeAppIcon(app.isActive)
+                                Circle().fill(Color.white.opacity(0.8)).frame(width: 4, height: 4)
+                                    .opacity(app.isActive ? 1 : 0)
+                                    .animation(ActiveAppStyle.fade, value: app.isActive)
                             }
                             .frame(width: 44, height: 52)
                             .contentShape(Rectangle())
@@ -363,6 +366,7 @@ struct AppDock: View {
                         .buttonStyle(.plain)
                         .simultaneousGesture(TapGesture().onEnded { UIImpactFeedbackGenerator(style: .light).impactOccurred() })
                         .accessibilityLabel("Switch to \(app.name)")
+                        .accessibilityAddTraits(app.isActive ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 8)

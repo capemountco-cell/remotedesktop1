@@ -33,3 +33,20 @@ public extension View {
             .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).stroke(DeskTheme.hairline))
     }
 }
+
+/// The look of an app icon in Desk's app rows: the app in front on the Mac in full color,
+/// the others greyed and dimmed, fading softly when the front app changes.
+public enum ActiveAppStyle {
+    public static let dimmedOpacity = 0.45
+    public static let dimmedScale = 0.94
+    public static let fade = Animation.easeInOut(duration: 0.35)
+}
+
+public extension View {
+    func activeAppIcon(_ isActive: Bool) -> some View {
+        self.saturation(isActive ? 1 : 0)
+            .opacity(isActive ? 1 : ActiveAppStyle.dimmedOpacity)
+            .scaleEffect(isActive ? 1 : ActiveAppStyle.dimmedScale)
+            .animation(ActiveAppStyle.fade, value: isActive)
+    }
+}

@@ -107,6 +107,7 @@ struct MenuBarPanel: View {
             livePicture
             ForEach(host.sessions) { session in
                 ConnectedDeviceRow(session: session)
+                SharedAppsRow(session: session)
             }
             awakeRow
         case .ready:
@@ -263,6 +264,45 @@ private struct ConnectedDeviceRow: View {
         if minutes < 1 { return "Connected just now" }
         if minutes < 60 { return "Connected for \(minutes) min" }
         return "Connected for \(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
+/// The apps the iPhone sees, as on its app row: the one in front in color, the rest greyed, fading as you switch.
+private struct SharedAppsRow: View {
+    @ObservedObject var session: HostSession
+
+    var body: some View {
+        if !session.sharedApps.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(session.sharedApps.prefix(10)) { app in
+                        Button { MacSystem.activate(bundleID: app.bundleID) } label: {
+                            VStack(spacing: 3) {
+                                Group {
+                                    if let png = app.iconPNG, let img = NSImage(data: png) {
+                                        Image(nsImage: img).resizable().interpolation(.high)
+                                    } else {
+                                        Image(systemName: "app.fill").resizable().foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(width: 28, height: 28)
+                                .activeAppIcon(app.isActive)
+                                Circle().fill(Color.primary.opacity(0.7)).frame(width: 4, height: 4)
+                                    .opacity(app.isActive ? 1 : 0)
+                                    .animation(ActiveAppStyle.fade, value: app.isActive)
+                            }
+                            .frame(width: 32, height: 38)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(app.name)
+                        .accessibilityLabel("Switch to \(app.name)")
+                        .accessibilityAddTraits(app.isActive ? .isSelected : [])
+                    }
+                }
+            }
+            .frame(height: 40)
+        }
     }
 }
 
