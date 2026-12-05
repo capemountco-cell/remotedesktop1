@@ -57,6 +57,24 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-desk-purple: var(--desk-purple);
+  --color-desk-orange: var(--desk-orange);
+  --color-desk-teal: var(--desk-teal);
+  --color-desk-blue: var(--desk-blue);
+  --color-desk-ink: var(--desk-ink);
+  --color-g-bg: var(--g-bg);
+  --color-g-alt: var(--g-alt);
+  --color-g-card: var(--g-card);
+  --color-g-raised: var(--g-raised);
+  --color-g-text: var(--g-text);
+  --color-g-sub: var(--g-sub);
+  --color-g-ter: var(--g-ter);
+  --color-g-green: var(--g-green);
+  --color-g-yellow: var(--g-yellow);
+  --color-g-blue: var(--g-blue);
+  --color-g-pink: var(--g-pink);
+  --color-g-purple: var(--g-purple);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -73,39 +91,58 @@
 }
 
 :root {
+  /* Graphite dashboard: the app's dark look. The site is dark-only. */
+  color-scheme: dark;
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --g-bg: oklch(0.164 0.002 286.2); /* #0E0E0F page */
+  --g-alt: oklch(0.183 0.002 286.2); /* #121213 alt sections, bars */
+  --g-card: oklch(0.206 0.006 285.9); /* #17171A cards */
+  --g-raised: oklch(0.253 0.006 286); /* #222225 raised / selected */
+  --g-text: oklch(0.947 0.003 286.3); /* #EDEDEF primary text */
+  --g-sub: oklch(0.648 0.007 286.2); /* #8E8E93 secondary text */
+  --g-ter: oklch(0.588 0.009 286.1); /* #7C7C82 tertiary text, mono labels */
+  --g-green: oklch(0.782 0.146 154.5); /* #5FD38D */
+  --g-yellow: oklch(0.834 0.141 85.4); /* #F2C14E */
+  --g-blue: oklch(0.722 0.135 256); /* #6AA7F8 */
+  --g-pink: oklch(0.733 0.15 351.2); /* #EE7EB4 */
+  --g-purple: oklch(0.709 0.159 293.5); /* #A78BFA */
+  --desk-purple: oklch(0.709 0.159 293.5);
+  --desk-orange: oklch(0.834 0.141 85.4);
+  --desk-teal: oklch(0.782 0.146 154.5);
+  --desk-blue: oklch(0.722 0.135 256);
+  --desk-ink: oklch(0.947 0.003 286.3);
+  --background: var(--g-bg);
+  --foreground: var(--g-text);
+  --card: var(--g-card);
+  --card-foreground: var(--g-text);
+  --popover: var(--g-card);
+  --popover-foreground: var(--g-text);
+  --primary: var(--g-text);
+  --primary-foreground: var(--g-bg);
+  --secondary: var(--g-raised);
+  --secondary-foreground: var(--g-text);
+  --muted: var(--g-raised);
+  --muted-foreground: var(--g-sub);
+  --accent: var(--g-raised);
+  --accent-foreground: var(--g-text);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: var(--g-text);
+  --border: oklch(1 0 0 / 7%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: oklch(0.648 0.007 286.2);
+  --chart-1: var(--g-blue);
+  --chart-2: var(--g-green);
+  --chart-3: var(--g-yellow);
+  --chart-4: var(--g-purple);
+  --chart-5: var(--g-pink);
+  --sidebar: var(--g-alt);
+  --sidebar-foreground: var(--g-text);
+  --sidebar-primary: var(--g-text);
+  --sidebar-primary-foreground: var(--g-bg);
+  --sidebar-accent: var(--g-raised);
+  --sidebar-accent-foreground: var(--g-text);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.648 0.007 286.2);
 }
 
 .dark {
@@ -149,8 +186,35 @@
     border-color: var(--color-border);
   }
 
+  html {
+    background-color: var(--color-background);
+    color-scheme: dark;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
+
+  :where(a, button, summary):focus-visible {
+    outline: 2px solid var(--g-text);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: oklch(0.947 0.003 286.3 / 22%);
+  }
+}
+
+/* Small glowing status dot, as in the app's dashboard. Set its color with text-g-*. */
+.status-dot {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  box-shadow:
+    0 0 0 3px color-mix(in oklch, currentColor 14%, transparent),
+    0 0 10px color-mix(in oklch, currentColor 60%, transparent);
 }
