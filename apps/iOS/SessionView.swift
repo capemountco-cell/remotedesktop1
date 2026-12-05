@@ -435,7 +435,7 @@ struct AppDock: View {
     }
 }
 
-/// Shortcut keys that scroll (esc, return, copy, paste, undo, switch apps, Spotlight), a hairline,
+/// Shortcut keys that scroll (Spotlight, return, copy, paste, undo, switch apps; esc lives on the Mac keyboard), a hairline,
 /// then voice typing, keyboard and Emma, which stay put. Send clipboard lives in session settings.
 struct ShortcutKeys: View {
     @ObservedObject var session: SessionController
@@ -446,13 +446,12 @@ struct ShortcutKeys: View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    KeyCap(text: "esc", label: "Escape") { session.keyTap(MacKey.escape) }
+                    KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
                     KeyCap(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
                     KeyCap(text: "⌘C", label: "Copy") { session.keyTap(MacKey.c, [.command]) }
                     KeyCap(text: "⌘V", label: "Paste") { session.keyTap(MacKey.v, [.command]) }
                     KeyCap(text: "⌘Z", label: "Undo") { session.keyTap(MacKey.z, [.command]) }
                     KeyCap(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
-                    KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
                 }
                 .padding(.leading, 10)
                 .padding(.trailing, 16)
