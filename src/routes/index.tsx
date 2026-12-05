@@ -95,6 +95,7 @@ function Index() {
       <Nav />
       <main>
         <Hero />
+        <Tour />
         <Features />
         <Steps />
         <Emma />
@@ -173,77 +174,130 @@ function Nav() {
   );
 }
 
+/** A real Desk screenshot in a graphite phone frame. Screens are 600x1236 webp in /public/screens. */
+function Phone({
+  src,
+  alt,
+  className = "w-[260px]",
+  eager = false,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  eager?: boolean;
+}) {
+  return (
+    <div
+      className={`relative shrink-0 rounded-[40px] border border-white/10 bg-[#141416] p-2.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] ${className}`}
+    >
+      <img
+        src={`/screens/${src}.webp`}
+        alt={alt}
+        width={600}
+        height={1236}
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : "auto"}
+        decoding="async"
+        className="block h-auto w-full rounded-[31px] bg-[#0E0E0F]"
+      />
+    </div>
+  );
+}
+
 function PhoneMock() {
   return (
-    <div className="relative mx-auto w-[300px] sm:w-[340px]">
+    <div className="relative mx-auto">
       <div
         aria-hidden
-        className="absolute -inset-10 -z-0 rounded-full bg-[radial-gradient(closest-side,rgba(237,237,239,0.06),transparent)]"
+        className="absolute -inset-10 -z-0 rounded-full bg-[radial-gradient(closest-side,rgba(237,237,239,0.07),transparent)]"
       />
-      <div className="relative rounded-[44px] border border-white/10 bg-[#141416] p-3 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)]">
-        <div className="overflow-hidden rounded-[34px] bg-[#0B0B0C]">
-          {/* Mac screen */}
-          <div className="relative m-2 aspect-[16/10] overflow-hidden rounded-2xl border border-white/[0.06] bg-[radial-gradient(120%_90%_at_20%_0%,#2a2a2e_0%,#17171a_55%,#0e0e0f_100%)]">
-            <div className="absolute inset-x-0 top-0 flex h-4 items-center gap-1 bg-black/30 px-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-white/60" />
-              <span className="h-1 w-8 rounded bg-white/30" />
-              <span className="h-1 w-6 rounded bg-white/20" />
-            </div>
-            <div className="absolute left-4 top-7 w-[58%] rounded-lg border border-white/[0.08] bg-[#17171a]/95 p-2 shadow-lg">
-              <div className="mb-1.5 flex gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-                <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-                <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-              </div>
-              <div className="space-y-1 font-mono text-[7px] leading-tight text-g-green">
-                <div>$ desk --emma</div>
-                <div className="text-white/60">Checking Wi-Fi… found DNS issue</div>
-                <div className="text-white/60">Flushing DNS cache ✓</div>
-              </div>
-            </div>
-            <div className="absolute right-3 top-8 w-[26%] space-y-1.5 rounded-lg border border-white/[0.08] bg-[#17171a]/95 p-2">
-              {(["green", "blue", "yellow"] as Tone[]).map((t) => (
-                <div key={t} className="flex items-center gap-1.5">
-                  <span className={`h-1.5 w-1.5 rounded-full bg-current ${TONE[t]}`} />
-                  <span className="h-1 flex-1 rounded bg-white/15" />
-                </div>
-              ))}
-            </div>
-            <div className="absolute inset-x-8 bottom-1.5 flex h-4 items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.06] backdrop-blur">
-              {(["blue", "pink", "green", "yellow", "purple"] as Tone[]).map((t) => (
-                <span key={t} className={`h-2 w-2 rounded-[3px] bg-current ${TONE[t]}`} />
-              ))}
-              <span className="h-2 w-2 rounded-[3px] bg-white/70" />
-            </div>
-          </div>
-          {/* toolbar */}
-          <div className="flex items-center justify-between px-4 py-2 font-mono text-[9.5px] text-white/70">
-            <span>⚙︎</span>
-            <span>esc</span>
-            <span>⏎</span>
-            <span>⌘C</span>
-            <span>⌘V</span>
-            <span>⌘Z</span>
-            <span className="text-g-purple">✦</span>
-          </div>
-          {/* trackpad */}
-          <div className="relative mx-2 mb-2 h-[200px] rounded-3xl border border-white/[0.07] bg-[#17171a]">
-            <span className="absolute left-3 top-3 font-mono text-[9px] text-white/30">
-              trackpad
-            </span>
-            <span className="absolute left-[58%] top-[45%] h-8 w-8 rounded-full bg-white/10 blur-md" />
-            <span className="absolute left-[calc(58%+10px)] top-[calc(45%+10px)] h-3 w-3 rounded-full bg-g-text shadow-[0_0_12px_rgba(237,237,239,0.6)]" />
-          </div>
-          <div className="flex items-center justify-between px-5 pb-4">
-            <span className="h-9 w-24 rounded-full border border-white/[0.07] bg-[#222225]" />
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-g-text text-g-bg shadow-[0_6px_20px_rgba(237,237,239,0.18)]">
-              🎙
-            </span>
-            <span className="h-9 w-20 rounded-full border border-white/[0.07] bg-[#222225]" />
-          </div>
-        </div>
-      </div>
+      <Phone
+        src="session"
+        eager
+        className="w-[280px] sm:w-[320px]"
+        alt="Desk on iPhone: a Mac's Chrome window on top, the Mac's apps in a row, shortcut keys and a large trackpad below"
+      />
     </div>
+  );
+}
+
+const tour: { src: string; title: string; note: string; alt: string }[] = [
+  {
+    src: "home",
+    title: "Your Macs",
+    note: "free minutes · Emma · one tap to connect",
+    alt: "Desk home screen: Your Macs, with free minutes left today, Emma messages left, and a paired MacBook with a Connect button",
+  },
+  {
+    src: "keyboard",
+    title: "A real Mac keyboard",
+    note: "esc · ⌘ · ⌥ · arrows · fn",
+    alt: "Desk's full Mac keyboard on iPhone, with esc, tab, control, option, command and arrow keys",
+  },
+  {
+    src: "voice",
+    title: "Talk to your Mac",
+    note: "“Open Safari” · “New tab”",
+    alt: "Smart voice mode: Desk is listening and knows Notes is in front with a text box selected",
+  },
+  {
+    src: "voice-type",
+    title: "Or just dictate",
+    note: "“New line” · “Scratch that”",
+    alt: "Type only voice mode: talk, then pause, and Desk types it on the Mac",
+  },
+  {
+    src: "settings",
+    title: "Quick actions",
+    note: "lock · sleep · clipboard · quality",
+    alt: "Session settings: lock, display off, wake display, send and get clipboard, sleep Mac, picture quality and settings",
+  },
+  {
+    src: "add-mac",
+    title: "Add a Mac",
+    note: "scan the code · or type 9 digits",
+    alt: "Add a Mac: open the camera to scan the code shown on the Mac, or type the Desk ID and pairing code",
+  },
+  {
+    src: "usage",
+    title: "Usage, at a glance",
+    note: "30 min and 10 Emma messages a day, free",
+    alt: "Usage screen for December 2026: remote control minutes and Emma messages used today, with when they reset",
+  },
+];
+
+function Tour() {
+  return (
+    <section id="tour" className="py-20">
+      <div className="mx-auto max-w-6xl px-5">
+        <Eyebrow>Real screens</Eyebrow>
+        <h2 className={`mt-4 ${H2}`}>
+          See it on your iPhone.
+        </h2>
+        <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-g-sub">
+          Every picture on this page is Desk running on an iPhone, connected to a real Mac.
+        </p>
+      </div>
+      <div
+        className="mt-10 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-6 [scrollbar-width:none]"
+        style={{
+          paddingInline: "max(1.25rem, calc((100vw - 72rem) / 2 + 1.25rem))",
+          scrollPaddingInline: "max(1.25rem, calc((100vw - 72rem) / 2 + 1.25rem))",
+        }}
+        tabIndex={0}
+        aria-label="Desk screens, scroll sideways for more"
+      >
+        {tour.map((t) => (
+          <figure key={t.src} className="snap-start">
+            <Phone src={t.src} alt={t.alt} className="w-[240px] sm:w-[260px]" />
+            <figcaption className="mt-4 px-1">
+              <div className="text-[15px] text-g-text">{t.title}</div>
+              <div className="mt-1 font-mono text-[12px] text-g-ter">{t.note}</div>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -411,16 +465,6 @@ function Steps() {
 }
 
 function Emma() {
-  const chat = [
-    { me: true, text: "My Wi-Fi keeps dropping." },
-    { me: false, text: "Let's check your network. I'll run two read-only diagnostics." },
-    { cmd: "networksetup -getinfo Wi-Fi", risk: "Read only" },
-    {
-      me: false,
-      text: "Your DNS server is timing out. Flushing the DNS cache usually fixes this — approve?",
-    },
-    { cmd: "dscacheutil -flushcache", risk: "Low risk · admin" },
-  ];
   const points: [string, Tone][] = [
     ["Diagnoses slow Macs, Wi-Fi, disk space, crashes, printers", "yellow"],
     ["Talks you through it out loud, hands-free", "blue"],
@@ -450,49 +494,22 @@ function Emma() {
             ))}
           </ul>
         </div>
-        <div className={`${CARD} space-y-3 p-4 sm:p-5`}>
-          <div className="flex items-center justify-between border-b border-white/[0.06] pb-3 font-mono text-[12px] text-g-ter">
-            <span className="flex items-center gap-2 text-g-sub">
-              <Dot tone="green" /> Emma
-            </span>
-            <span>MacBook Pro · online</span>
-          </div>
-          {chat.map((m, i) =>
-            "cmd" in m ? (
-              <div key={i} className="rounded-2xl border border-white/10 bg-g-raised p-3.5">
-                <div className="flex items-center justify-between font-mono text-[11.5px]">
-                  <span className="text-g-sub">Proposed step</span>
-                  <span className="rounded-full border border-g-green/20 bg-g-green/10 px-2 py-0.5 text-g-green">
-                    {m.risk}
-                  </span>
-                </div>
-                <div className="mt-2 rounded-xl border border-white/[0.06] bg-g-bg px-3 py-2 font-mono text-[12.5px] text-g-text/75">
-                  {m.cmd}
-                </div>
-                <div className="mt-2.5 flex gap-2">
-                  <span className="flex h-10 flex-1 items-center justify-center rounded-full bg-g-text text-[14px] font-medium text-g-bg">
-                    Run on Mac
-                  </span>
-                  <span className="flex h-10 w-20 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-[14px] font-medium text-g-text">
-                    Skip
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div key={i} className={`flex ${m.me ? "justify-end" : ""}`}>
-                <div
-                  className={`max-w-[85%] text-[14.5px] leading-relaxed ${
-                    m.me
-                      ? "rounded-2xl rounded-br-md border border-white/10 bg-g-raised px-4 py-2.5 text-g-text"
-                      : "flex gap-2.5 px-1 py-1 text-g-text/85"
-                  }`}
-                >
-                  {!m.me && <Dot tone="purple" className="mt-[7px]" />}
-                  <span>{m.text}</span>
-                </div>
-              </div>
-            ),
-          )}
+        <div className="relative flex justify-center gap-4 overflow-x-auto pb-2 [scrollbar-width:none] md:block md:h-[620px] md:overflow-visible">
+          <Phone
+            src="emma"
+            alt="Emma's welcome screen: Hi, I'm Emma, with a voice call button and common issues like a slow Mac or Wi-Fi dropping"
+            className="w-[220px] md:absolute md:left-0 md:top-10 md:w-[230px] md:-rotate-3"
+          />
+          <Phone
+            src="emma-chat"
+            alt="Emma chat: My Mac is running slow. Emma reads the Mac's memory and CPU and runs two checks"
+            className="w-[220px] md:absolute md:left-1/2 md:top-0 md:z-10 md:w-[250px] md:-translate-x-1/2"
+          />
+          <Phone
+            src="emma-call"
+            alt="A live voice call with Emma: Hi, I'm Emma. What's going on with it?"
+            className="w-[220px] md:absolute md:right-0 md:top-10 md:w-[230px] md:rotate-3"
+          />
         </div>
       </div>
     </section>
