@@ -409,7 +409,7 @@ private struct Hint: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8)
             let examples: [(String, String)] = smart
-                ? [("Open Claude", "opens the app"), ("New tab", "presses ⌘T"),
+                ? [("Open Safari", "opens the app"), ("New tab", "presses ⌘T"),
                    ("Search Google for flights to Lisbon", "does it"), ("Type: open the door", "types the words")]
                 : [("New line", "presses Return"), ("Scratch that", "deletes the last phrase")]
             ForEach(Array(examples.enumerated()), id: \.offset) { i, ex in
