@@ -359,7 +359,8 @@ private struct FeedCard: View {
                 .onChange(of: voice.pending) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             }
         }
-        .padding(.horizontal, 14).padding(.bottom, 12)
+        // Top inset so the Smart / Type only switch sits as far from the top edge as from the right.
+        .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
     }

@@ -232,15 +232,18 @@ struct SessionTopBar: View {
             }
             Spacer(minLength: 4)
             HStack(spacing: 6) {
-                Circle().fill(dotColor).frame(width: 8, height: 8)
-                Text(session.mac.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Image(systemName: wifiSymbol).font(.system(.subheadline, weight: .semibold))
+                    .foregroundStyle(dotColor)
+                    .contentTransition(.symbolEffect(.replace))
                 if let ms = session.latencyMs {
                     Text("\(ms) ms").font(.caption).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
                 }
             }
             .padding(.horizontal, 12).frame(height: 32)
             .background(DeskTheme.panel, in: Capsule())
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Connected to \(session.mac.name)")
+            .accessibilityValue(session.latencyMs.map { "\($0) milliseconds" } ?? "Measuring")
             Spacer(minLength: 4)
             Button {
                 phoneDisplay.toggle()
@@ -265,6 +268,11 @@ struct SessionTopBar: View {
         .foregroundStyle(DeskTheme.textPrimary)
         .padding(.horizontal, 12)
         .frame(height: 52)
+    }
+
+    private var wifiSymbol: String {
+        guard let ms = session.latencyMs else { return "wifi" }
+        return ms < 150 ? "wifi" : "wifi.exclamationmark"
     }
 
     private var dotColor: Color {
