@@ -32,10 +32,17 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    DeskTitle("Your Macs", muted: store.macs.isEmpty ? nil : "\(store.macs.count)")
+                        .padding(.top, 6)
+                    if showsUsageCards {
+                        usageCards
+                    }
                     if store.macs.isEmpty {
                         OnboardingCards(onAdd: { showWelcome = true })
                     } else {
+                        DeskSectionLabel("Paired").padding(.top, 8)
                         ForEach(store.macs) { mac in
                             MacCard(mac: mac, nearby: discovery.nearby(for: mac) != nil, snapshotVersion: snapshotVersion,
                                     onConnect: { open(mac) },
@@ -46,57 +53,42 @@ struct HomeView: View {
                     }
                     let unpaired = discovery.nearby.filter { n in !store.macs.contains { $0.deskID == n.deskID && !n.deskID.isEmpty } }
                     if !unpaired.isEmpty {
-                        Text("Found on this Wi-Fi")
-                            .font(.system(.footnote, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
-                            .padding(.top, 6)
+                        DeskSectionLabel("Found on this Wi-Fi")
+                            .padding(.top, 8)
                         ForEach(unpaired) { n in
                             Button { pairTarget = n } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: MacIcon.symbol(model: nil, name: n.name)).font(.system(size: 22)).foregroundStyle(DeskTheme.accent)
-                                        .frame(width: 44, height: 44)
-                                        .background(DeskTheme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(n.name).font(.headline)
-                                        Text("Tap to pair").font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
+                                HStack(spacing: 12) {
+                                    DeskDot(DeskTheme.dotYellow)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(n.name).font(.headline).foregroundStyle(DeskTheme.textPrimary)
+                                        Text("Tap to pair").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(DeskTheme.textTertiary)
+                                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(DeskTheme.textTertiary)
+                                        .accessibilityHidden(true)
                                 }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                                 .deskCard(padding: 14)
                             }
-                            .foregroundStyle(DeskTheme.textPrimary)
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Pair with this Mac")
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
             }
             .background(DeskTheme.background.ignoresSafeArea())
-            .navigationTitle("Your Macs")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if showsPlanButton {
-                    Button { showPlan = true } label: {
-                        UsagePill(summary: usageSummary)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Usage")
-                    .accessibilityValue(planAccessibilityValue)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showAdd = true } label: {
-                        Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Add a Mac")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .overlay(alignment: .bottom) {
                 if let toast {
                     Text(toast).font(.system(.footnote, weight: .medium)).multilineTextAlignment(.center)
+                        .foregroundStyle(DeskTheme.textPrimary)
                         .padding(.horizontal, 16).padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                         .padding(20)
                         .onTapGesture { self.toast = nil }
                         .task { try? await Task.sleep(for: .seconds(4)); self.toast = nil }
@@ -175,6 +167,46 @@ struct HomeView: View {
     /// While Desk is free there's no plan to show, so the ring would only be a puzzle.
     private var showsPlanButton: Bool { billing.billingEnabled }
 
+    /// Today's numbers show once the server has answered at least once (or a cached answer exists).
+    private var showsUsageCards: Bool { billing.billingEnabled && billing.checkedAt != nil }
+
+    /// Desk's mark and name, with Usage and Add a Mac on the right.
+    private var header: some View {
+        HStack(spacing: 10) {
+            DeskAppMark()
+            Text("Desk").font(.system(size: 19, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if showsPlanButton {
+                DeskIconButton(systemImage: "clock", label: "Usage") { showPlan = true }
+                    .accessibilityValue(planAccessibilityValue)
+            }
+            DeskIconButton(systemImage: "plus", label: "Add a Mac") { showAdd = true }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Two stat cards from today's real usage; tapping either opens Usage.
+    private var usageCards: some View {
+        let u = billing.todayUsage
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        return Button { showPlan = true } label: {
+            LazyVGrid(columns: columns, spacing: 12) {
+                if billing.isUnlimited {
+                    DeskStatCard("Remote control", value: "Unlimited", note: usageSummary.text)
+                    DeskStatCard("Emma", value: "Unlimited", note: "no daily limit")
+                } else {
+                    DeskStatCard("Free today", value: "\(u.remoteLeft) min",
+                                 highlight: "\(u.remote_used) of \(u.remote_limit)", note: "used")
+                    DeskStatCard("Emma", value: "\(u.emmaLeft) left",
+                                 highlight: "\(u.emma_used) of \(u.emma_limit)", note: "asked")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Usage")
+    }
+
     private var usageSummary: BillingMath.UsageSummary {
         BillingMath.usageSummary(entitlement: billing.entitlement, usage: billing.todayUsage,
                                  unlimited: billing.isUnlimited, canConnect: billing.canConnect)
@@ -240,39 +272,54 @@ struct MacCard: View {
                         .frame(maxWidth: .infinity).frame(height: 170)
                         .clipped()
                         .overlay(alignment: .bottomLeading) {
-                            Text("Last time").font(.system(size: 12, weight: .semibold))
+                            Text("last time").font(DeskType.label)
+                                .foregroundStyle(DeskTheme.textPrimary)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(.ultraThinMaterial, in: Capsule()).padding(8)
+                                .background(DeskTheme.background.opacity(0.75), in: Capsule())
+                                .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+                                .padding(8)
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairline))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Connect to \(mac.name)")
             }
             HStack(spacing: 14) {
-                Image(systemName: mac.symbol).font(.system(size: 26)).foregroundStyle(.white)
-                    .frame(width: 54, height: 54)
-                    .background(LinearGradient(colors: [DeskTheme.panelRaised, DeskTheme.key], startPoint: .top, endPoint: .bottom),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(mac.name).font(.system(.title3, weight: .semibold))
-                    HStack(spacing: 6) {
-                        Circle().fill(nearby ? DeskTheme.success : DeskTheme.textTertiary).frame(width: 7, height: 7)
-                        Text(statusText).font(.system(.footnote)).foregroundStyle(DeskTheme.textSecondary)
+                Image(systemName: mac.symbol).font(.system(size: 20)).foregroundStyle(DeskTheme.textPrimary)
+                    .frame(width: 46, height: 46)
+                    .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(mac.name).font(.system(.title3, weight: .semibold))
+                            .foregroundStyle(DeskTheme.textPrimary)
+                            .lineLimit(1)
+                        DeskDot(DeskTheme.dot(for: mac.name), size: 7)
                     }
+                    Text(metaText).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                Spacer()
+                Spacer(minLength: 8)
+                Text(nearby ? "● nearby" : "○ away")
+                    .font(DeskType.meta)
+                    .foregroundStyle(nearby ? DeskTheme.success : DeskTheme.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel(nearby ? "On this Wi-Fi" : "Not on this Wi-Fi")
+            }
+            HStack(spacing: 10) {
+                Button("Connect", action: onConnect)
+                    .buttonStyle(DeskCompactPrimaryStyle())
+                DeskIconButton(systemImage: "power", label: "Wake \(mac.name)", action: onWake)
                 Menu {
                     actions
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .foregroundStyle(DeskTheme.textSecondary)
+                    DeskIconLabel(systemImage: "ellipsis")
                 }
                 .accessibilityLabel("More for \(mac.name)")
             }
-            Button("Connect", action: onConnect)
-                .buttonStyle(.desk(.primary))
         }
         .deskCard()
         .contextMenu { actions }
@@ -293,10 +340,9 @@ struct MacCard: View {
         Button(role: .destructive) { confirmForget = true } label: { Label("Forget this Mac", systemImage: "trash") }
     }
 
-    private var statusText: String {
-        if nearby { return "On this Wi-Fi" }
-        if let d = mac.lastConnected { return "Last used \(d.formatted(.relative(presentation: .named)))" }
-        return "Paired"
+    private var metaText: String {
+        if let d = mac.lastConnected { return "used \(d.formatted(.relative(presentation: .named)))" }
+        return "paired"
     }
 }
 
@@ -332,17 +378,17 @@ struct OnboardingCards: View {
     let onAdd: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your Mac, in your hands.").font(.system(.title, weight: .bold))
+            VStack(alignment: .leading, spacing: 8) {
+                DeskSectionLabel("Get started")
                 Text("Control your Mac from your iPhone like you're sitting at it — and get an AI IT partner when something breaks.")
                     .font(.system(.callout)).foregroundStyle(DeskTheme.textSecondary)
             }
             .padding(.bottom, 4)
-            Step(icon: "arrow.down.app", color: DeskTheme.geek, title: "Open Desk for Mac",
+            Step(icon: "arrow.down.app", color: DeskTheme.dotPurple, title: "Open Desk for Mac",
                  detail: "Install Desk on your Mac and allow Screen Recording and Accessibility.")
-            Step(icon: "qrcode.viewfinder", color: DeskTheme.orange, title: "Scan one code",
+            Step(icon: "qrcode.viewfinder", color: DeskTheme.dotYellow, title: "Scan one code",
                  detail: "Scan the QR code on your Mac, or enter its Desk ID and pairing code.")
-            Step(icon: "globe", color: Color(red: 0.12, green: 0.54, blue: 0.54), title: "Take it anywhere",
+            Step(icon: "globe", color: DeskTheme.dotBlue, title: "Take it anywhere",
                  detail: "Add Tailscale to both devices to reach your Mac away from home.")
             Button("Start setup", action: onAdd)
                 .buttonStyle(.desk(.primary))
@@ -357,11 +403,13 @@ struct OnboardingCards: View {
         let detail: String
         var body: some View {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(color)
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(color)
                     .frame(width: 44, height: 44)
-                    .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
+                    Text(title).font(.headline).foregroundStyle(DeskTheme.textPrimary)
                     Text(detail).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary)
                 }
                 Spacer(minLength: 0)
@@ -379,7 +427,11 @@ struct PairCodeSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Pair with \(name)").font(.system(.title2, weight: .bold)).padding(.top, 24)
+            Text("Pair with \(name)").font(.system(size: 28, weight: .light)).tracking(-0.5)
+                .foregroundStyle(DeskTheme.textPrimary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 24)
+                .accessibilityAddTraits(.isHeader)
             Text("Enter the 6-digit pairing code shown in Desk on the Mac.")
                 .font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             TextField("000 000", text: $code)
@@ -388,15 +440,18 @@ struct PairCodeSheet: View {
                 .font(.system(.title, design: .monospaced, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .focused($focused)
+                .tracking(4)
+                .foregroundStyle(DeskTheme.textPrimary)
                 .frame(minHeight: 60)
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
             Button("Pair") { onCode(code.filter(\.isNumber)) }
                 .buttonStyle(.desk(.primary))
                 .disabled(!isValid)
             Spacer()
         }
         .padding(.horizontal, 24)
-        .background(DeskTheme.background)
+        .background(DeskTheme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear { focused = true }
     }

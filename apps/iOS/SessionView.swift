@@ -46,9 +46,11 @@ struct SessionView: View {
                     VStack {
                         Text(notice)
                             .font(.system(.footnote, weight: .medium))
+                            .foregroundStyle(DeskTheme.textPrimary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            .background(DeskTheme.panelRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                             .padding(.top, 8).padding(.horizontal, 20)
                         Spacer()
                     }
@@ -68,7 +70,7 @@ struct SessionView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
-                .presentationBackground(DeskTheme.panel)
+                .presentationBackground(DeskTheme.background)
         }
         .sheet(isPresented: $showGeek) {
             GeekSquadView(session: session)
@@ -168,20 +170,23 @@ struct SessionView: View {
                     MacKeyboardView(session: session, onVoice: { panel = .voice })
                         .frame(height: geo.size.height * 0.55)
                         .padding(8)
-                        .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(DeskTheme.background.opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeskTheme.hairline))
                         .padding(.horizontal, 40)
                 }
                 if panel == .voice {
                     VoicePanel(session: session, voice: voice, compact: true, onKeyboard: { panel = .keyboard })
                         .frame(width: min(520, geo.size.width - 80), height: min(230, geo.size.height * 0.6))
                         .padding(10)
-                        .background(DeskTheme.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(DeskTheme.background.opacity(0.94), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DeskTheme.hairline))
                 }
                 HStack(spacing: 6) {
                     Button(action: close) {
                         Text("Done").font(.subheadline.weight(.semibold)).padding(.horizontal, 14)
                             .frame(minHeight: DeskTheme.minTouch)
-                            .background(DeskTheme.panel, in: Capsule())
+                            .background(DeskTheme.panelRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                     }
                     .foregroundStyle(DeskTheme.textPrimary)
                     ToolbarIcon(symbol: "ellipsis", label: "Session settings") { showSettings = true }
@@ -198,7 +203,8 @@ struct SessionView: View {
                     }
                 }
                 .padding(6)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(DeskTheme.panel.opacity(0.94), in: Capsule())
+                .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                 .padding(.bottom, 6)
                 .padding(.horizontal, 30)
             }
@@ -231,24 +237,27 @@ struct SessionTopBar: View {
                 Text("Done").font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 14).frame(minHeight: DeskTheme.minTouch)
                     .background(DeskTheme.panel, in: Capsule())
+                    .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
             }
             Spacer(minLength: 4)
             // Connection pill, which is also the menu for the Mac's displays, the iPhone-sized display and Fill / Fit.
             Menu {
                 DisplayMenuItems(session: session)
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: wifiSymbol).font(.system(.subheadline, weight: .semibold))
-                        .foregroundStyle(dotColor)
+                HStack(spacing: 7) {
+                    DeskDot(dotColor, size: 7)
+                    Image(systemName: wifiSymbol).font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DeskTheme.textSecondary)
                         .contentTransition(.symbolEffect(.replace))
                     if let ms = session.latencyMs {
-                        Text("\(ms) ms").font(.caption).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+                        Text("\(ms) ms").font(DeskType.meta).foregroundStyle(DeskTheme.textPrimary)
                     }
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(DeskTheme.textSecondary)
+                        .foregroundStyle(DeskTheme.textTertiary)
                 }
                 .padding(.horizontal, 12).frame(height: 32)
                 .background(DeskTheme.panel, in: Capsule())
+                .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                 .frame(minHeight: DeskTheme.minTouch)
                 .contentShape(Rectangle())
             }
@@ -264,15 +273,19 @@ struct SessionTopBar: View {
                 // Expand arrows: "make the Mac fill my phone"; inward arrows when it already does, to go back.
                 Image(systemName: phoneDisplay ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(.callout, weight: .semibold))
-                    .foregroundStyle(phoneDisplay ? DeskTheme.accent : DeskTheme.textPrimary)
+                    .foregroundStyle(phoneDisplay ? DeskTheme.background : DeskTheme.textPrimary)
                     .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
-                    .background(phoneDisplay ? DeskTheme.accent.opacity(0.18) : DeskTheme.panel, in: Circle())
+                    .background(phoneDisplay ? DeskTheme.textPrimary : DeskTheme.panel,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(phoneDisplay ? Color.clear : DeskTheme.hairlineStrong))
             }
             .accessibilityLabel(phoneDisplay ? "Use the Mac's own screen" : "Fit the Mac screen to this iPhone")
             Button(action: onMore) {
                 Image(systemName: "ellipsis").font(.system(.callout, weight: .semibold))
                     .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
-                    .background(DeskTheme.panel, in: Circle())
+                    .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
             }
             .accessibilityLabel("Session settings")
         }
@@ -288,7 +301,7 @@ struct SessionTopBar: View {
 
     private var dotColor: Color {
         guard let ms = session.latencyMs else { return DeskTheme.textSecondary }
-        return ms < 60 ? DeskTheme.success : ms < 150 ? DeskTheme.warning : DeskTheme.danger
+        return ms < 60 ? DeskTheme.success : ms < 150 ? DeskTheme.dotYellow : DeskTheme.danger
     }
 }
 
@@ -342,8 +355,8 @@ struct TrackpadWell: View {
                     hintLine("hand.draw", "Two fingers: scroll or right-click")
                     hintLine("hand.tap", "Hold to drag")
                 }
-                .font(.system(size: 15))
-                .foregroundStyle(DeskTheme.textSecondary)
+                .font(DeskType.meta)
+                .foregroundStyle(DeskTheme.textTertiary)
                 .padding(24)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -369,15 +382,17 @@ struct ConnectionBadge: View {
     @ObservedObject var session: SessionController
     var body: some View {
         HStack(spacing: 5) {
+            DeskDot(quality.color, size: 6)
             Image(systemName: quality.symbol)
                 .font(.system(.caption2, weight: .semibold))
-                .foregroundStyle(quality.color)
+                .foregroundStyle(DeskTheme.textSecondary)
             if let ms = session.latencyMs {
-                Text("\(ms) ms").font(.system(.caption2, design: .rounded, weight: .semibold))
+                Text("\(ms) ms").font(.system(size: 11, weight: .medium, design: .monospaced))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(DeskTheme.panel.opacity(0.92), in: Capsule())
+        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Connection \(quality.label)")
     }
@@ -385,7 +400,7 @@ struct ConnectionBadge: View {
     private var quality: (symbol: String, color: Color, label: String) {
         guard let ms = session.latencyMs else { return ("wifi", DeskTheme.textSecondary, "measuring") }
         if ms < 60 { return ("wifi", DeskTheme.success, "excellent") }
-        if ms < 150 { return ("wifi", DeskTheme.warning, "fair") }
+        if ms < 150 { return ("wifi", DeskTheme.dotYellow, "fair") }
         return ("wifi.exclamationmark", DeskTheme.danger, "poor")
     }
 }
@@ -412,7 +427,7 @@ struct AppDock: View {
                                 }
                                 .frame(width: 30, height: 30)
                                 .activeAppIcon(app.isActive)
-                                Circle().fill(Color.white.opacity(0.8)).frame(width: 4, height: 4)
+                                Circle().fill(DeskTheme.textPrimary).frame(width: 4, height: 4)
                                     .opacity(app.isActive ? 1 : 0)
                                     .animation(ActiveAppStyle.fade, value: app.isActive)
                             }
@@ -477,7 +492,7 @@ struct ShortcutKeys: View {
                        active: panel == .keyboard) {
                     panel = panel == .keyboard ? .trackpad : .keyboard
                 }
-                KeyCap(symbol: "sparkles", label: "Ask Emma", tint: DeskTheme.geek, fill: DeskTheme.geek.opacity(0.18), action: onGeek)
+                KeyCap(symbol: "sparkles", label: "Ask Emma", tint: DeskTheme.geek, fill: DeskTheme.geek.opacity(0.12), action: onGeek)
             }
             .padding(.trailing, 10)
         }
@@ -499,13 +514,15 @@ struct KeyCap: View {
         Button(action: action) {
             Group {
                 if let symbol { Image(systemName: symbol).font(.system(.callout, weight: .medium)) }
-                else { Text(text ?? "").font(.system(.footnote, design: .rounded, weight: .semibold)) }
+                else { Text(text ?? "").font(.system(.footnote, design: .monospaced, weight: .medium)) }
             }
-            .foregroundStyle(active ? DeskTheme.accent : tint)
+            .foregroundStyle(active ? DeskTheme.background : tint)
             .padding(.horizontal, 8)
             .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
-            .background(active ? DeskTheme.accent.opacity(0.18) : (fill ?? DeskTheme.panel),
+            .background(active ? DeskTheme.textPrimary : (fill ?? DeskTheme.panel),
                         in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous)
+                .strokeBorder(active ? Color.clear : DeskTheme.hairline))
         }
         .accessibilityLabel(label)
     }
@@ -522,9 +539,9 @@ struct ToolbarIcon: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(.callout, weight: .medium))
-                .foregroundStyle(active ? DeskTheme.accent : tint)
+                .foregroundStyle(active ? DeskTheme.background : tint)
                 .frame(width: DeskTheme.minTouch, height: DeskTheme.minTouch)
-                .background(active ? DeskTheme.accent.opacity(0.18) : Color.clear, in: Circle())
+                .background(active ? DeskTheme.textPrimary : Color.clear, in: Circle())
         }
         .accessibilityLabel(label)
     }
@@ -537,7 +554,7 @@ struct TextKey: View {
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(.system(.footnote, design: .rounded, weight: .semibold))
+                .font(.system(.footnote, design: .monospaced, weight: .medium))
                 .foregroundStyle(DeskTheme.textPrimary)
                 .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
         }
@@ -552,9 +569,12 @@ struct ConnectingView: View {
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
-            ProgressView().controlSize(.large).tint(.white)
-            Text(name).font(.system(.title2, weight: .bold))
-            Text(text).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+            ProgressView().controlSize(.large).tint(DeskTheme.textPrimary)
+            HStack(spacing: 8) {
+                Text(name).font(.system(size: 30, weight: .light)).tracking(-0.6)
+                DeskDot(DeskTheme.dot(for: name), size: 8)
+            }
+            Text(text).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             Spacer()
             Button("Cancel", action: onCancel)
                 .buttonStyle(.desk(.secondary))
@@ -596,9 +616,9 @@ struct FailedView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer(minLength: 12)
-            BrokenLink(macSymbol: session.mac.symbol, tint: session.failure == .lost ? DeskTheme.warning : DeskTheme.danger)
+            BrokenLink(macSymbol: session.mac.symbol, tint: session.failure == .lost ? DeskTheme.dotYellow : DeskTheme.danger)
             VStack(spacing: 6) {
-                Text(title).font(.system(size: 26, weight: .heavy))
+                Text(title).font(.system(size: 30, weight: .light)).tracking(-0.6)
                 Text(subtitle).font(.system(size: 16)).foregroundStyle(DeskTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -607,15 +627,16 @@ struct FailedView: View {
 
             if retrying {
                 HStack(spacing: 12) {
-                    ProgressView().tint(DeskTheme.accent)
+                    ProgressView().tint(DeskTheme.textPrimary)
                     Text(session.waking ? "Waking the Mac, then reconnecting…" : "Reconnecting automatically…")
                         .font(.system(size: 15))
                     Spacer(minLength: 4)
-                    Text("Try \(session.retryAttempt) of \(session.maxRetries)")
-                        .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+                    Text("try \(session.retryAttempt) of \(session.maxRetries)")
+                        .font(DeskType.meta).foregroundStyle(DeskTheme.success)
                 }
                 .padding(.horizontal, 16).frame(minHeight: 52)
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
                 .accessibilityElement(children: .combine)
             }
 
@@ -635,7 +656,8 @@ struct FailedView: View {
                     CheckRow(symbol: "menubar.rectangle", title: "Is Desk still open on the Mac?",
                              detail: "Look for the green pill in the menu bar.")
                 }
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
             }
 
             Spacer(minLength: 12)
@@ -656,7 +678,7 @@ struct FailedView: View {
                 }
                 if session.failure != .notPaired {
                     Button(action: onClose) {
-                        Text("Back to my Macs").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.accent)
+                        Text("Back to my Macs").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
@@ -698,6 +720,7 @@ private struct BrokenLink: View {
             .font(.system(size: 26))
             .frame(width: 64, height: 64)
             .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
     }
 }
 
@@ -709,9 +732,10 @@ private struct CheckRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(DeskTheme.accent)
+                .foregroundStyle(DeskTheme.textSecondary)
                 .frame(width: 30, height: 30)
                 .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 15, weight: .semibold))
                 Text(detail).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)

@@ -32,9 +32,14 @@ struct AddMacView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    DeskTitle("Add a Mac")
+                        .padding(.top, 4)
                     VStack(spacing: 14) {
                         Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 44, weight: .regular)).foregroundStyle(DeskTheme.accent)
+                            .font(.system(size: 28, weight: .regular)).foregroundStyle(DeskTheme.textPrimary)
+                            .frame(width: 60, height: 60)
+                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                             .accessibilityHidden(true)
                         Text("Scan the code in Desk on your Mac. It fills everything in.")
                             .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
@@ -48,7 +53,7 @@ struct AddMacView: View {
 
                     HStack {
                         Rectangle().fill(DeskTheme.hairline).frame(height: 1)
-                        Text("or type the numbers").font(.footnote).foregroundStyle(DeskTheme.textTertiary).fixedSize()
+                        Text("or type the numbers").font(DeskType.label).foregroundStyle(DeskTheme.textTertiary).fixedSize()
                         Rectangle().fill(DeskTheme.hairline).frame(height: 1)
                     }
 
@@ -97,17 +102,20 @@ struct AddMacView: View {
                         Button(useAddress ? "Use the Desk ID instead" : "Connect by address instead") {
                             withAnimation { useAddress.toggle(); error = nil }
                         }
-                        .font(.callout).frame(maxWidth: .infinity, minHeight: 44)
+                        .font(.callout).foregroundStyle(DeskTheme.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
                 .padding(16)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(DeskTheme.background.ignoresSafeArea())
-            .navigationTitle("Add a Mac")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(DeskTheme.background, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }.foregroundStyle(DeskTheme.textPrimary)
+                }
             }
             .sheet(isPresented: $showScanner) {
                 ZStack(alignment: .top) {
@@ -121,8 +129,10 @@ struct AddMacView: View {
                     .ignoresSafeArea()
                     Text("Point at the square code in Desk on your Mac")
                         .font(.system(.subheadline, weight: .semibold))
+                        .foregroundStyle(DeskTheme.textPrimary)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(DeskTheme.panel.opacity(0.92), in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                         .padding(.top, 24)
                 }
             }
@@ -175,13 +185,14 @@ struct LabeledField<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(DeskTheme.textSecondary)
+            Text(label).font(DeskType.label).foregroundStyle(DeskTheme.textTertiary)
             content()
-                .font(.system(.title3, design: .monospaced, weight: .semibold))
+                .font(.system(.title3, design: .monospaced, weight: .medium))
+                .foregroundStyle(DeskTheme.textPrimary)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 54)
                 .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DeskTheme.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
             if let hint {
                 Text(hint).font(.system(size: 13)).foregroundStyle(hintIsError ? DeskTheme.danger : DeskTheme.textSecondary)
             }

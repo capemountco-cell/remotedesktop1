@@ -133,10 +133,13 @@ private struct CallScreen: View {
             Spacer(minLength: 12)
             portrait
             VStack(spacing: 4) {
-                Text(EmmaAvatar.name).font(.system(size: 28, weight: .bold))
-                Text(status)
-                    .font(.system(.subheadline, weight: .medium))
-                    .foregroundStyle(statusColor)
+                Text(EmmaAvatar.name).font(.system(size: 34, weight: .light)).tracking(-0.8)
+                HStack(spacing: 6) {
+                    DeskDot(statusColor, size: 7)
+                    Text(status)
+                        .font(DeskType.meta)
+                        .foregroundStyle(statusColor)
+                }
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.2), value: status)
             }
@@ -162,25 +165,27 @@ private struct CallScreen: View {
     }
 
     private var background: some View {
-        LinearGradient(colors: [Color(red: 0.13, green: 0.10, blue: 0.24), DeskTheme.background, DeskTheme.background],
+        LinearGradient(colors: [DeskTheme.geek.opacity(0.10), DeskTheme.background, DeskTheme.background],
                        startPoint: .top, endPoint: .bottom)
+            .background(DeskTheme.background)
     }
 
     private var topBar: some View {
         HStack(spacing: 8) {
             Text("AI")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
+                .font(DeskType.label)
+                .foregroundStyle(DeskTheme.geek)
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(DeskTheme.geek.opacity(0.25), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                 .accessibilityLabel("AI assistant")
-            Text("Live call · \(model.session.mac.name)")
-                .font(.system(.footnote, weight: .medium)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+            Text("live call · \(model.session.mac.name)")
+                .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
             Spacer()
             TimelineView(.periodic(from: call.started, by: 1)) { ctx in
                 Text(Self.clock(ctx.date.timeIntervalSince(call.started)))
-                    .font(.system(.footnote, design: .rounded, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(DeskTheme.textSecondary)
+                    .font(DeskType.meta)
+                    .foregroundStyle(DeskTheme.success)
             }
         }
         .frame(minHeight: DeskTheme.minTouch)
@@ -205,12 +210,12 @@ private struct CallScreen: View {
                 }
             }
             shape
-                .fill(DeskTheme.accent.opacity(listening ? 0.22 : 0))
+                .fill(DeskTheme.dotBlue.opacity(listening ? 0.18 : 0))
                 .frame(width: w + 16, height: h + 16)
                 .scaleEffect(listening ? 1 + CGFloat(dictation.level) * 0.06 : 1)
                 .animation(.easeOut(duration: 0.12), value: dictation.level)
             EmmaPortrait(size: h)
-                .overlay(shape.stroke(speaking ? DeskTheme.success : listening ? DeskTheme.accent : DeskTheme.hairline,
+                .overlay(shape.stroke(speaking ? DeskTheme.success : listening ? DeskTheme.dotBlue : DeskTheme.hairlineStrong,
                                       lineWidth: 3))
         }
         .frame(width: w + 40, height: h + 40)
@@ -236,7 +241,7 @@ private struct CallScreen: View {
     private var statusColor: Color {
         switch call.phase {
         case .speaking: return DeskTheme.success
-        case .listening, .approval: return call.muted ? DeskTheme.warning : DeskTheme.accent
+        case .listening, .approval: return call.muted ? DeskTheme.dotYellow : DeskTheme.dotBlue
         case .thinking: return DeskTheme.textSecondary
         }
     }
@@ -249,8 +254,8 @@ private struct CallScreen: View {
         let who = (mine || (call.phase == .thinking && !call.youSaid.isEmpty)) ? "You" : EmmaAvatar.name
         return VStack(spacing: 6) {
             if !text.isEmpty {
-                Text(who.uppercased())
-                    .font(.system(size: 11, weight: .bold)).tracking(0.6)
+                Text(who.lowercased())
+                    .font(DeskType.label)
                     .foregroundStyle(DeskTheme.textTertiary)
                 Text(text)
                     .font(.system(.title3, weight: .medium))
@@ -267,7 +272,7 @@ private struct CallScreen: View {
     private func approvalCard(_ steps: [StepRun]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("\(EmmaAvatar.name) would like to")
-                .font(.system(.footnote, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
+                .font(DeskType.label).foregroundStyle(DeskTheme.geek)
             ForEach(steps) { s in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: s.step.needs_admin ? "lock.fill" : "checkmark.circle")
@@ -279,21 +284,26 @@ private struct CallScreen: View {
             HStack(spacing: 10) {
                 Button(action: call.decline) {
                     Text("Not now").font(.body.weight(.semibold))
+                        .foregroundStyle(DeskTheme.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(DeskTheme.panelRaised, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
                 Button(action: call.allow) {
+                    let high = steps.contains { $0.step.riskLevel == .high }
                     Text("Allow").font(.body.weight(.semibold))
+                        .foregroundStyle(high ? Color.white : DeskTheme.background)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(steps.contains { $0.step.riskLevel == .high } ? DeskTheme.danger : DeskTheme.geek,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(high ? DeskTheme.danger : DeskTheme.textPrimary, in: Capsule())
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
             }
-            .foregroundStyle(.white)
             .padding(.top, 2)
         }
-        .padding(16)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .deskCard()
     }
 
     private func problemCard(_ p: Dictation.Problem) -> some View {
@@ -305,27 +315,28 @@ private struct CallScreen: View {
             }
             .font(.body.weight(.semibold))
             .padding(.horizontal, 22).frame(minHeight: DeskTheme.minTouch)
-            .background(DeskTheme.accent, in: Capsule())
-            .foregroundStyle(.white)
+            .background(DeskTheme.textPrimary, in: Capsule())
+            .foregroundStyle(DeskTheme.background)
             if p.needsSettings {
-                Button("I've turned it on", action: call.retryMic).font(.subheadline.weight(.medium)).frame(minHeight: DeskTheme.minTouch)
+                Button("I've turned it on", action: call.retryMic).font(.subheadline.weight(.medium))
+                    .foregroundStyle(DeskTheme.textSecondary).frame(minHeight: DeskTheme.minTouch)
             }
         }
-        .padding(16)
         .frame(maxWidth: .infinity)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .deskCard()
     }
 
     private var controls: some View {
         HStack(alignment: .top) {
             CallButton(symbol: call.muted ? "mic.slash.fill" : "mic.fill", title: call.muted ? "Unmute" : "Mute",
-                       fill: call.muted ? .white : DeskTheme.panelRaised, ink: call.muted ? .black : .white) {
+                       fill: call.muted ? DeskTheme.textPrimary : DeskTheme.panelRaised,
+                       ink: call.muted ? DeskTheme.background : DeskTheme.textPrimary) {
                 call.muted.toggle()
             }
             Spacer()
             CallButton(symbol: "phone.down.fill", title: "End", fill: DeskTheme.danger, ink: .white, big: true, action: onEnd)
             Spacer()
-            CallButton(symbol: "hand.raised.fill", title: "Interrupt", fill: DeskTheme.panelRaised, ink: .white) {
+            CallButton(symbol: "hand.raised.fill", title: "Interrupt", fill: DeskTheme.panelRaised, ink: DeskTheme.textPrimary) {
                 call.interrupt()
             }
             .disabled(call.phase != .speaking)
@@ -356,7 +367,8 @@ private struct CallButton: View {
                     .foregroundStyle(ink)
                     .frame(width: big ? 76 : 64, height: big ? 76 : 64)
                     .background(fill, in: Circle())
-                Text(title).font(.system(.footnote, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
+                    .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
+                Text(title).font(DeskType.label).foregroundStyle(DeskTheme.textSecondary)
             }
         }
         .buttonStyle(.plain)

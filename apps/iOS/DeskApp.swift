@@ -7,8 +7,12 @@ struct DeskApp: App {
         let appearance = UINavigationBarAppearance()
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(DeskTheme.background)
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        appearance.shadowColor = UIColor(DeskTheme.hairline)
+        appearance.titleTextAttributes = [.foregroundColor: UIColor(DeskTheme.textPrimary)]
+        appearance.largeTitleTextAttributes = [
+            .foregroundColor: UIColor(DeskTheme.textPrimary),
+            .font: UIFont.systemFont(ofSize: 34, weight: .light),
+        ]
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
     }
@@ -16,7 +20,7 @@ struct DeskApp: App {
     var body: some Scene {
         WindowGroup {
             HomeView()
-                .tint(DeskTheme.accent)
+                .tint(DeskTheme.textPrimary)
                 .preferredColorScheme(.dark)
         }
     }

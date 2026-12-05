@@ -29,14 +29,14 @@ struct ScreenPlaceholder: View {
         if session.frame == nil {
             VStack(spacing: 12) {
                 if let hint = session.screenHint {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.title).foregroundStyle(.yellow)
+                    Image(systemName: "exclamationmark.triangle.fill").font(.title).foregroundStyle(DeskTheme.dotYellow)
                     Text(hint).font(.body.weight(.medium)).multilineTextAlignment(.center)
                 } else {
-                    ProgressView().controlSize(.large).tint(.white)
-                    Text("Waiting for your Mac's screen…").font(.body.weight(.medium))
+                    ProgressView().controlSize(.large).tint(DeskTheme.textPrimary)
+                    Text("Waiting for your Mac's screen…").font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DeskTheme.textPrimary)
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)

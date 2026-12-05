@@ -224,6 +224,8 @@ private struct Key: View {
         Button(action: action) {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(background)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(style == .on ? Color.clear : DeskTheme.hairline))
                 Group {
                     if let symbol {
                         Image(systemName: symbol).font(.system(size: 17, weight: .medium))
@@ -248,9 +250,9 @@ private struct Key: View {
 
     private var background: Color {
         switch style {
-        case .char: return Color(red: 0.227, green: 0.227, blue: 0.243)      // #3A3A3E
-        case .special: return Color(red: 0.149, green: 0.149, blue: 0.165)   // #26262A
-        case .on: return .white
+        case .char: return DeskTheme.key           // #333337
+        case .special: return DeskTheme.panelRaised  // #222225
+        case .on: return DeskTheme.textPrimary
         }
     }
 }
@@ -269,10 +271,11 @@ struct Chip: View {
     let selected: Bool
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(selected ? Color.white : DeskTheme.accent)
+            .font(DeskType.label)
+            .foregroundStyle(selected ? DeskTheme.background : DeskTheme.textSecondary)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(selected ? DeskTheme.accent : DeskTheme.accent.opacity(0.16), in: Capsule())
+            .background(selected ? DeskTheme.textPrimary : DeskTheme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? Color.clear : DeskTheme.hairlineStrong))
             .frame(minHeight: 32)
     }
 }

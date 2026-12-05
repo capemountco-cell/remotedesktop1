@@ -13,83 +13,71 @@ struct UsageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
-                Spacer()
-                Text("Usage").font(.system(size: 17, weight: .semibold))
-                Spacer()
-                CircleButton(systemImage: "arrow.clockwise", label: "Refresh") {
+            DeskSheetHeader(title: "Usage", onLeading: { dismiss() }) {
+                DeskIconButton(systemImage: "arrow.clockwise", label: "Refresh") {
                     Task { spinning = true; await billing.refresh(fresh: true); spinning = false }
                 }
                 .rotationEffect(.degrees(spinning ? 360 : 0))
                 .animation(spinning ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: spinning)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    DeskTitle(Date().formatted(.dateTime.month(.wide)), muted: Date().formatted(.dateTime.year()))
+                        .padding(.top, 4).padding(.bottom, 4)
+
                     if billing.isUnlimited {
                         unlimitedCard
                     } else {
                         headsUp
-                        Meter(title: "Remote control", detail: "\(u.remote_used) of \(u.remote_limit) min",
-                              fraction: u.remoteFraction, resets: resetText)
-                        Meter(title: "Emma", detail: "\(u.emma_used) of \(u.emma_limit) messages",
-                              fraction: u.emmaFraction, resets: resetText)
-                        Button { showPaywall = true } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "creditcard").font(.system(size: 18)).accessibilityHidden(true)
-                                Text("Get unlimited").font(.system(size: 16))
-                                Spacer()
-                            }
-                            .foregroundStyle(Color(red: 0.24, green: 0.61, blue: 1))
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
-                            .background(cardFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
+                        Meter(title: "Remote control", used: u.remote_used, limit: u.remote_limit, unit: "min",
+                              left: "\(u.remoteLeft) min left", fraction: u.remoteFraction,
+                              color: DeskTheme.dotBlue, resets: resetText)
+                        Meter(title: "Emma", used: u.emma_used, limit: u.emma_limit, unit: "messages",
+                              left: "\(u.emmaLeft) left", fraction: u.emmaFraction,
+                              color: DeskTheme.dotPurple, resets: resetText)
                     }
 
-                    Text("Pay as you go").font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-                        .padding(.horizontal, 4).padding(.top, 8)
+                    DeskSectionLabel("Payment").padding(.top, 10)
+                    paymentCard
+
+                    DeskSectionLabel("Pay as you go").padding(.top, 10)
                     VStack(spacing: 0) {
                         Toggle(isOn: Binding(get: { billing.card.auto_pass }, set: { on in Task { await billing.setAutoPass(on) } })) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Auto 24-hour pass").font(.system(size: 16))
+                                Text("Auto 24-hour pass").font(.system(size: 16)).foregroundStyle(DeskTheme.textPrimary)
                                 Text(autoPassDetail).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .tint(DeskTheme.accent)
+                        .tint(DeskTheme.success)
                         .disabled(!billing.card.saved)
                         .padding(.horizontal, 16).padding(.vertical, 12)
-                        Divider().overlay(Color(white: 0.2)).padding(.leading, 16)
-                        Button { Task { await billing.setupCard() } } label: {
-                            HStack {
-                                Text("Card").foregroundStyle(DeskTheme.textPrimary)
-                                Spacer()
-                                Text(billing.card.saved ? billing.card.label : "Add a card")
-                                    .foregroundStyle(billing.card.saved ? Color(white: 0.78) : DeskTheme.accent)
-                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(DeskTheme.textTertiary)
-                            }
-                            .font(.system(size: 16))
-                            .padding(.horizontal, 16).frame(minHeight: 48)
-                        }
-                        Divider().overlay(Color(white: 0.2)).padding(.leading, 16)
+                        Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 16)
                         Button { Task { await billing.buyPass() } } label: {
                             HStack {
                                 Text("Buy a 24-hour pass").foregroundStyle(DeskTheme.textPrimary)
                                 Spacer()
                                 if billing.busy { ProgressView() }
                                 Text(BillingMath.money(billing.pricing.price(.day)?.sale_cents ?? 99))
-                                    .foregroundStyle(Color(white: 0.78))
+                                    .font(DeskType.meta)
+                                    .foregroundStyle(DeskTheme.textSecondary)
                             }
                             .font(.system(size: 16))
                             .padding(.horizontal, 16).frame(minHeight: 48)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .disabled(billing.busy)
                     }
-                    .background(cardFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
+
+                    if !billing.isUnlimited {
+                        Button("Get unlimited") { showPaywall = true }
+                            .buttonStyle(.desk(.primary))
+                            .padding(.top, 8)
+                    }
 
                     Button { showPlan = true } label: {
                         HStack {
@@ -97,17 +85,21 @@ struct UsageView: View {
                             Spacer()
                             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(DeskTheme.textTertiary)
+                                .accessibilityHidden(true)
                         }
                         .font(.system(size: 16)).foregroundStyle(DeskTheme.textPrimary)
                         .padding(.horizontal, 16).frame(minHeight: 48)
-                        .background(cardFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .contentShape(Rectangle())
+                        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
                     }
-                    .padding(.top, 8)
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
-        .background(Color(white: 0.086).ignoresSafeArea())
+        .background(DeskTheme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await billing.refresh(fresh: true) }
         .sheet(isPresented: $showPaywall) { PaywallView() }
@@ -118,11 +110,8 @@ struct UsageView: View {
         }
     }
 
-    private var cardFill: Color { Color(white: 0.133) }
-
     private var resetText: String {
-        guard let r = u.resetsDate else { return "Resets at midnight" }
-        return "Resets \(r.formatted(date: .omitted, time: .shortened))"
+        "resets \(u.resetClockText)"
     }
 
     private var autoPassDetail: String {
@@ -132,15 +121,54 @@ struct UsageView: View {
             : "Add a card first. Then a \(price) pass is bought for you when the free limit runs out."
     }
 
+    /// The saved card, drawn small, or a way to add one. Tapping opens Stripe.
+    private var paymentCard: some View {
+        Button { Task { await billing.setupCard() } } label: {
+            HStack(spacing: 14) {
+                MiniCard(last4: billing.card.last4, saved: billing.card.saved)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(billing.card.saved ? billing.card.label : "Add a card")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(DeskTheme.textPrimary)
+                    Text(cardMeta).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DeskTheme.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .deskCard()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(billing.card.saved ? "Card, \(billing.card.label)" : "Add a card")
+    }
+
+    private var cardMeta: String {
+        guard billing.card.saved else { return "Saved with Stripe" }
+        if let exp = billing.card.exp { return "exp \(exp) · Saved with Stripe" }
+        return "Saved with Stripe"
+    }
+
     private var headsUp: some View {
-        HStack(spacing: 16) {
-            UsageRing(percent: u.percentUsed, size: 64)
-            Text(headsUpText).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 12) {
+            DeskDot(headsUpColor).padding(.top, 5)
+            Text(headsUpText).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(16)
-        .background(cardFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .deskCard()
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(u.percentUsed) percent of today's free use. \(headsUpText)")
+    }
+
+    private var headsUpColor: Color {
+        if u.remoteLeft == 0 { return DeskTheme.danger }
+        if u.emmaLeft == 0 || u.remoteLeft <= 5 { return DeskTheme.dotYellow }
+        return DeskTheme.success
     }
 
     private var headsUpText: String {
@@ -155,15 +183,18 @@ struct UsageView: View {
         return HStack(spacing: 16) {
             PlanRing(fraction: BillingMath.remainingFraction(kind: e.kind, endsAt: e.endsDate), label: "∞", size: 64)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Unlimited").font(.system(size: 17, weight: .semibold))
-                Text(unlimitedDetail).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    DeskDot(DeskTheme.success)
+                    Text("Unlimited").font(DeskType.stat).tracking(-0.8).foregroundStyle(DeskTheme.textPrimary)
+                }
+                Text(unlimitedDetail).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
-        .background(cardFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .deskCard()
+        .accessibilityElement(children: .combine)
     }
 
     private var unlimitedDetail: String {
@@ -177,6 +208,33 @@ struct UsageView: View {
     }
 }
 
+/// A small tilted card with the last four digits, for the Payment row.
+private struct MiniCard: View {
+    let last4: String?
+    let saved: Bool
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(LinearGradient(colors: [DeskTheme.key, DeskTheme.panelRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+            if saved, let last4 {
+                Text("•••• \(last4)").font(.system(size: 8, weight: .medium, design: .monospaced))
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    .padding(6)
+            } else {
+                Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DeskTheme.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: 58, height: 38)
+        .rotationEffect(.degrees(-8))
+        .frame(width: 62, height: 46)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The ring from the usage sheet: share of today's free allowance used, number in the middle.
 struct UsageRing: View {
     let percent: Int
@@ -185,11 +243,11 @@ struct UsageRing: View {
     var body: some View {
         let f = Double(percent) / 100
         ZStack {
-            Circle().stroke(Color(white: 0.23), lineWidth: size / 9)
+            Circle().stroke(DeskTheme.panelRaised, lineWidth: size / 9)
             Circle().trim(from: 0, to: max(0.02, f))
                 .stroke(color, style: StrokeStyle(lineWidth: size / 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text("\(percent)").font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+            Text("\(percent)").font(.system(size: size * 0.32, weight: .medium, design: .monospaced))
                 .minimumScaleFactor(0.5).lineLimit(1).padding(size / 6)
         }
         .frame(width: size, height: size)
@@ -197,56 +255,50 @@ struct UsageRing: View {
     }
 
     private var color: Color {
-        percent >= 80 ? Color(red: 1, green: 0.54, blue: 0.5) : (percent >= 50 ? DeskTheme.warning : DeskTheme.accent)
+        percent >= 80 ? DeskTheme.danger : (percent >= 50 ? DeskTheme.dotYellow : DeskTheme.dotBlue)
     }
 }
 
+/// One allowance: dot and title, "12 of 30 min", a glowing bar, and what's left with the reset time.
 private struct Meter: View {
     let title: String
-    let detail: String
+    let used: Int
+    let limit: Int
+    let unit: String
+    let left: String
     let fraction: Double
+    let color: Color
     let resets: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title).font(.system(size: 16))
-                Spacer()
-                Text(detail).font(.system(size: 15)).foregroundStyle(Color(white: 0.78))
+            HStack(spacing: 8) {
+                DeskDot(barColor)
+                Text(title).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(used)").font(DeskType.stat).tracking(-0.8).foregroundStyle(DeskTheme.textPrimary)
+                Text("of \(limit) \(unit)").font(.system(size: 15)).foregroundStyle(DeskTheme.textTertiary)
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(track)
-                    Capsule().fill(fill).frame(width: max(6, g.size.width * fraction))
+                    Capsule().fill(DeskTheme.panelRaised)
+                    Capsule().fill(barColor)
+                        .frame(width: max(6, g.size.width * fraction))
+                        .shadow(color: barColor.opacity(0.55), radius: 5)
                 }
             }
             .frame(height: 6)
-            Text(resets).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+            (Text(left).foregroundColor(DeskTheme.success) + Text(" · \(resets)").foregroundColor(DeskTheme.textTertiary))
+                .font(DeskType.meta)
+                .lineLimit(2)
         }
-        .padding(16)
-        .background(Color(white: 0.133), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .deskCard()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(detail). \(resets)")
+        .accessibilityLabel("\(title): \(used) of \(limit) \(unit). \(left), \(resets)")
     }
 
-    private var hot: Bool { fraction >= 0.8 }
-    private var fill: Color { hot ? Color(red: 0.9, green: 0.33, blue: 0.29) : DeskTheme.accent }
-    private var track: Color { hot ? Color(red: 0.29, green: 0.11, blue: 0.11) : Color(red: 0.04, green: 0.14, blue: 0.28) }
-}
-
-private struct CircleButton: View {
-    let systemImage: String
-    let label: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage).font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(DeskTheme.textPrimary)
-                .frame(width: 44, height: 44)
-                .background(DeskTheme.panelRaised, in: Circle())
-        }
-        .accessibilityLabel(label)
-    }
+    private var barColor: Color { fraction >= 0.8 ? DeskTheme.danger : color }
 }
 
 /// Plan and payment rows for Settings: the plan, the saved card, pay as you go, and billing.
@@ -264,7 +316,7 @@ struct BillingRows: View {
             }
             if let exp = billing.card.exp, billing.card.saved {
                 Text("Expires \(exp) · Saved with Stripe. Desk never sees the number.")
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textTertiary)
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
             }
             Toggle(isOn: Binding(get: { billing.card.auto_pass }, set: { on in Task { await billing.setAutoPass(on) } })) {

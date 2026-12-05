@@ -323,7 +323,7 @@ struct GeekSquadView: View {
             }
             composer
         }
-        .background(DeskTheme.background)
+        .background(DeskTheme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $inCall) {
             EmmaCallView(model: model) { inCall = false }
@@ -352,12 +352,15 @@ struct GeekSquadView: View {
             EmmaAvatar(size: 32)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(EmmaAvatar.name).font(.system(size: 16, weight: .semibold))
-                    Text("AI").font(.system(size: 12, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
+                    Text(EmmaAvatar.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                    Text("AI").font(DeskType.label).foregroundStyle(DeskTheme.geek)
                         .accessibilityLabel("AI assistant")
                 }
-                Text(model.headerStatus)
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    DeskDot(model.session.isConnected ? DeskTheme.success : DeskTheme.textTertiary, size: 6)
+                    Text(model.headerStatus)
+                        .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
+                }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
@@ -385,7 +388,9 @@ struct GeekSquadView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 6) {
                 EmmaPhoto(height: 150).padding(.bottom, 8)
-                Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 22, weight: .semibold))
+                Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 30, weight: .light)).tracking(-0.6)
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Meet your personal Mac expert. From everyday hiccups to unexpected issues, she’ll find out what’s wrong and only make changes with your permission.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                     .multilineTextAlignment(.center)
@@ -395,17 +400,18 @@ struct GeekSquadView: View {
                     Label("Start a voice call", systemImage: "phone")
                         .font(.system(size: 15, weight: .medium))
                         .padding(.horizontal, 18).frame(minHeight: 44)
-                        .background(DeskTheme.panel, in: Capsule())
+                        .background(DeskTheme.panelRaised, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                         .foregroundStyle(DeskTheme.textPrimary)
                 }
+                .buttonStyle(.plain)
                 .padding(.top, 10)
             }
             .frame(maxWidth: .infinity)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Common issues")
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
-                    .padding(.leading, 14)
+                DeskSectionLabel("Common issues")
+                    .padding(.leading, 4)
                 let items = showAllSuggestions ? GeekSquadModel.suggestionItems : Array(GeekSquadModel.suggestionItems.prefix(5))
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.text) { i, s in
@@ -432,11 +438,12 @@ struct GeekSquadView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
                 if !showAllSuggestions {
                     Button { withAnimation { showAllSuggestions = true } } label: {
                         Text("More topics")
-                            .font(.system(size: 15)).foregroundStyle(DeskTheme.accent)
+                            .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
@@ -471,15 +478,16 @@ struct GeekSquadView: View {
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(canSend ? .white : DeskTheme.textTertiary)
+                    .foregroundStyle(canSend ? DeskTheme.background : DeskTheme.textTertiary)
                     .frame(width: 44, height: 44)
-                    .background(canSend ? DeskTheme.geek : DeskTheme.panelRaised, in: Circle())
+                    .background(canSend ? DeskTheme.textPrimary : DeskTheme.panelRaised, in: Circle())
             }
             .disabled(!canSend)
             .accessibilityLabel("Send")
         }
         .padding(4)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
         .overlay(alignment: .top) { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
     }
@@ -600,7 +608,7 @@ private struct TypingRow: View {
                     .background(DeskTheme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
                                                                            bottomTrailingRadius: 18, topTrailingRadius: 18))
                 }
-                Text(text).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).padding(.leading, 4)
+                Text(text).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).padding(.leading, 4)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -621,9 +629,11 @@ private struct MessageView: View {
                 Text(message.text)
                     .font(.system(size: 16))
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(DeskTheme.accent, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
-                                                                            bottomTrailingRadius: 6, topTrailingRadius: 18))
-                    .foregroundStyle(.white)
+                    .background(DeskTheme.panelRaised, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
+                                                                                 bottomTrailingRadius: 6, topTrailingRadius: 18))
+                    .overlay(UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
+                                                    bottomTrailingRadius: 6, topTrailingRadius: 18).stroke(DeskTheme.hairlineStrong, lineWidth: 1))
+                    .foregroundStyle(DeskTheme.textPrimary)
             }
         case .error:
             HStack(alignment: .top, spacing: 8) {
@@ -632,17 +642,21 @@ private struct MessageView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DeskTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(DeskTheme.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.warning.opacity(0.25)))
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 8) {
                     if showAvatar || message.steps.isEmpty { EmmaAvatar(size: 28) } else { Color.clear.frame(width: 28, height: 1) }
                     Text(message.text)
                         .font(.system(size: 16))
+                        .foregroundStyle(DeskTheme.textPrimary)
                         .lineSpacing(2)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .background(DeskTheme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
                                                                                bottomTrailingRadius: 18, topTrailingRadius: 18))
+                        .overlay(UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
+                                                        bottomTrailingRadius: 18, topTrailingRadius: 18).stroke(DeskTheme.hairline, lineWidth: 1))
                         .contextMenu {
                             Button { model.speak(message.text) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
                             Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
@@ -666,9 +680,11 @@ private struct MessageView: View {
                             Text("Allow all \(message.steps.filter { $0.status == .pending }.count)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(DeskTheme.geek.opacity(0.2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(DeskTheme.textPrimary, in: Capsule())
+                                .contentShape(Capsule())
                         }
-                        .foregroundStyle(Color(red: 0.79, green: 0.76, blue: 1))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(DeskTheme.background)
                     }
                 }
                 .padding(.leading, 36)
@@ -701,7 +717,7 @@ private struct ActivityRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(run.step.purpose).font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
                             .multilineTextAlignment(.leading)
-                        Text(subtitle).font(.system(size: 13, design: .monospaced)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                        Text(subtitle).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if run.status == .done || run.status == .rejected {
@@ -719,13 +735,18 @@ private struct ActivityRow: View {
                     Button(action: onSkip) {
                         Text("Skip").font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(DeskTheme.panelRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                     Button(action: onRun) {
-                        Text("Run check").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        Text("Run check").font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.background)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(DeskTheme.textPrimary, in: Capsule())
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding([.horizontal, .bottom], 10)
             }
@@ -739,12 +760,13 @@ private struct ActivityRow: View {
                         .padding(10)
                 }
                 .frame(maxHeight: 220)
-                .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(DeskTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(DeskTheme.hairline))
                 .padding([.horizontal, .bottom], 10)
             }
         }
-        .background(DeskTheme.trackpad, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DeskTheme.hairline))
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairline))
     }
 
     private var subtitle: String {
@@ -759,7 +781,7 @@ private struct ActivityRow: View {
     @ViewBuilder private var status: some View {
         switch run.status {
         case .running:
-            ProgressView().controlSize(.small).tint(DeskTheme.accent).frame(width: 22, height: 22)
+            ProgressView().controlSize(.small).tint(DeskTheme.dotBlue).frame(width: 22, height: 22)
         case .done:
             Image(systemName: run.exitCode == 0 ? "checkmark" : "exclamationmark")
                 .font(.system(size: 11, weight: .heavy)).foregroundStyle(DeskTheme.background)
@@ -791,10 +813,11 @@ private struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(EmmaAvatar.name) would like to")
-                    .font(.system(size: 13, weight: .semibold)).textCase(.uppercase)
-                    .foregroundStyle(high ? DeskTheme.danger : Color(red: 0.79, green: 0.76, blue: 1))
+                    .font(DeskType.label)
+                    .foregroundStyle(high ? DeskTheme.danger : DeskTheme.geek)
                 Text(run.step.purpose)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DeskTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -810,13 +833,19 @@ private struct ApprovalCard: View {
                 Button(action: onSkip) {
                     Text("Not now").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(DeskTheme.panelRaised, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
                 Button(action: onRun) {
-                    Text("Allow").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    Text("Allow").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(high ? Color.white : DeskTheme.background)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(high ? DeskTheme.danger : DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(high ? DeskTheme.danger : DeskTheme.textPrimary, in: Capsule())
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
             }
             Button { withAnimation(.snappy) { showCommand.toggle() } } label: {
                 Label(showCommand ? "Hide the command" : "See the command", systemImage: "terminal")
@@ -829,13 +858,14 @@ private struct ApprovalCard: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(DeskTheme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(DeskTheme.hairline))
             }
         }
         .padding(14)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke((high ? DeskTheme.danger : DeskTheme.geek).opacity(0.45), lineWidth: 1))
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous)
+            .strokeBorder((high ? DeskTheme.danger : DeskTheme.geek).opacity(0.4), lineWidth: 1))
     }
 
     private func note(_ symbol: String, _ text: String, _ tint: Color) -> some View {

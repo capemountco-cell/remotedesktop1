@@ -318,17 +318,17 @@ private struct FeedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Circle().fill(dictation.isListening ? DeskTheme.danger : DeskTheme.textTertiary).frame(width: 8, height: 8)
-                Text(status).font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textSecondary)
+                DeskDot(dictation.isListening ? DeskTheme.danger : DeskTheme.textTertiary, size: 8)
+                Text(status).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
                 Spacer(minLength: 4)
                 ModeSwitch(smart: $voice.smart)
             }
             .frame(minHeight: DeskTheme.minTouch)
             if voice.smart, let f = session.focus, !f.appName.isEmpty {
-                (Text("In front: ").foregroundStyle(DeskTheme.textSecondary)
+                (Text("In front: ").foregroundStyle(DeskTheme.textTertiary)
                  + Text(f.appName).foregroundStyle(DeskTheme.textPrimary).fontWeight(.semibold)
-                 + Text(f.textField ? " · text box selected" : " · no text box").foregroundStyle(DeskTheme.textSecondary))
-                    .font(.system(size: 13)).lineLimit(1)
+                 + Text(f.textField ? " · text box selected" : " · no text box").foregroundStyle(DeskTheme.textTertiary))
+                    .font(DeskType.meta).lineLimit(1)
             }
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
@@ -363,6 +363,7 @@ private struct FeedCard: View {
         .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).strokeBorder(DeskTheme.hairline))
     }
 
     private var status: String {
@@ -381,7 +382,8 @@ private struct ModeSwitch: View {
         }
         .padding(.horizontal, 2)
         .frame(height: 34)
-        .background(DeskTheme.panelRaised.opacity(0.6), in: Capsule())
+        .background(DeskTheme.background, in: Capsule())
+        .overlay(Capsule().strokeBorder(DeskTheme.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Voice mode")
     }
@@ -392,7 +394,8 @@ private struct ModeSwitch: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(on ? DeskTheme.textPrimary : DeskTheme.textSecondary)
                 .padding(.horizontal, 12).frame(height: 30)
-                .background(on ? DeskTheme.key : .clear, in: Capsule())
+                .background(on ? DeskTheme.panelRaised : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? DeskTheme.hairlineStrong : .clear))
                 .frame(minHeight: DeskTheme.minTouch)
                 .contentShape(Rectangle())
         }
@@ -438,11 +441,12 @@ private struct EntryRow: View {
                 .foregroundStyle(isFailed ? DeskTheme.warning : isTyped ? DeskTheme.textSecondary : DeskTheme.textPrimary)
                 .frame(width: 36, height: 36)
                 .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
             VStack(alignment: .leading, spacing: 2) {
                 if isTyped {
                     Text(entry.title).font(.system(size: 17)).foregroundStyle(DeskTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(typedWhere).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    Text(typedWhere).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                 } else {
                     HStack(spacing: 6) {
                         Text(entry.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
@@ -452,14 +456,14 @@ private struct EntryRow: View {
                                 .accessibilityLabel("Done")
                         }
                     }
-                    Text("“\(entry.said)”").font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(2)
+                    Text("“\(entry.said)”").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(2)
                 }
             }
             Spacer(minLength: 4)
             if case .action = entry.kind {
                 Button("Type it instead", action: onTypeInstead)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(DeskTheme.accent)
+                    .foregroundStyle(DeskTheme.textSecondary)
                     .frame(minHeight: DeskTheme.minTouch)
             }
         }
@@ -485,7 +489,7 @@ private struct LiveText: View {
             if let note {
                 HStack(spacing: 8) {
                     if spinning { ProgressView().controlSize(.small).tint(DeskTheme.textSecondary) }
-                    Text(note).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    Text(note).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                 }
             }
         }
@@ -499,7 +503,7 @@ private struct PromptCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("You said “\(said)”").font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(2)
+            Text("You said “\(said)”").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(2)
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(DeskTheme.warning)
                 VStack(alignment: .leading, spacing: 4) {
@@ -513,7 +517,8 @@ private struct PromptCard: View {
             buttons
         }
         .padding(14)
-        .background(DeskTheme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
     }
 
     @ViewBuilder private var buttons: some View {
@@ -524,7 +529,7 @@ private struct PromptCard: View {
                 PromptButton(label: "Put it in Notes", primary: true, action: voice.putInNotes)
             }
             Button("Type it anyway", action: voice.typeAnyway)
-                .font(.system(size: 14, weight: .medium)).foregroundStyle(DeskTheme.accent)
+                .font(.system(size: 14, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: DeskTheme.minTouch)
         case .confirm(let intent, _):
             HStack(spacing: 10) {
@@ -576,9 +581,10 @@ private struct PromptButton: View {
         Button(action: action) {
             Text(label).font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(primary ? (risky ? DeskTheme.danger : DeskTheme.geek) : DeskTheme.panelRaised,
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .foregroundStyle(.white)
+                .background(primary ? (risky ? DeskTheme.danger : DeskTheme.textPrimary) : DeskTheme.panel, in: Capsule())
+                .overlay(Capsule().strokeBorder(primary ? Color.clear : DeskTheme.hairlineStrong))
+                .foregroundStyle(primary ? (risky ? Color.white : DeskTheme.background) : DeskTheme.textPrimary)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -593,25 +599,28 @@ private struct ProblemCard: View {
         VStack(spacing: 10) {
             Image(systemName: "mic.slash.fill")
                 .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(DeskTheme.warning)
+                .foregroundStyle(DeskTheme.dotYellow)
                 .frame(width: 52, height: 52)
-                .background(DeskTheme.warning.opacity(0.15), in: Circle())
-            Text(problem.title).font(.headline).multilineTextAlignment(.center)
+                .background(DeskTheme.panelRaised, in: Circle())
+                .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
+            Text(problem.title).font(.headline).foregroundStyle(DeskTheme.textPrimary).multilineTextAlignment(.center)
             Text(problem.detail).font(.subheadline).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             Button(action: problem.needsSettings ? onSettings : onRetry) {
                 Text(problem.needsSettings ? "Open Settings" : "Try again")
                     .font(.system(.body, weight: .semibold))
                     .padding(.horizontal, 22).frame(minHeight: DeskTheme.minTouch)
-                    .background(DeskTheme.accent, in: Capsule())
+                    .background(DeskTheme.textPrimary, in: Capsule())
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DeskTheme.background)
             if problem.needsSettings {
-                Button("I've turned it on", action: onRetry).font(.subheadline.weight(.medium)).frame(minHeight: DeskTheme.minTouch)
+                Button("I've turned it on", action: onRetry).font(.subheadline.weight(.medium))
+                    .foregroundStyle(DeskTheme.textSecondary).frame(minHeight: DeskTheme.minTouch)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).strokeBorder(DeskTheme.hairline))
     }
 }
 
@@ -624,16 +633,17 @@ private struct MicButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(DeskTheme.accent.opacity(listening ? 0.22 : 0))
+                    .fill(DeskTheme.textPrimary.opacity(listening ? 0.14 : 0))
                     .frame(width: 84, height: 84)
                     .scaleEffect(listening ? 1 + CGFloat(level) * 0.35 : 0.8)
                     .animation(.easeOut(duration: 0.12), value: level)
                 Circle()
-                    .fill(listening ? DeskTheme.accent : DeskTheme.panelRaised)
+                    .fill(listening ? DeskTheme.textPrimary : DeskTheme.panelRaised)
+                    .overlay(Circle().strokeBorder(listening ? Color.clear : DeskTheme.hairlineStrong))
                     .frame(width: 72, height: 72)
                 Image(systemName: listening ? "stop.fill" : "mic.fill")
                     .font(.system(size: listening ? 24 : 28, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(listening ? DeskTheme.background : DeskTheme.textPrimary)
             }
             .frame(width: 96, height: 96)
             .contentShape(Circle())
@@ -656,6 +666,7 @@ private struct VoiceKey: View {
                 .font(.system(size: 18, weight: .medium))
                 .frame(width: 52, height: 52)
                 .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairline))
                 .foregroundStyle(enabled ? DeskTheme.textPrimary : DeskTheme.textTertiary)
         }
         .accessibilityLabel(label)

@@ -30,13 +30,18 @@ struct WelcomeFlow: View {
         VStack(spacing: 0) {
             HStack {
                 if step > 0 {
-                    Button { withAnimation { step -= 1 } } label: {
-                        Label("Back", systemImage: "chevron.left").font(.headline).frame(minWidth: 44, minHeight: 44)
-                    }
+                    DeskIconButton(systemImage: "chevron.left", label: "Back") { withAnimation { step -= 1 } }
+                } else {
+                    DeskAppMark()
+                    Text("Desk").font(.system(size: 19, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
                 }
                 Spacer()
                 Button("Skip setup") { onFinish() }
-                    .font(.headline).foregroundStyle(DeskTheme.textSecondary).frame(minHeight: 44)
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(DeskTheme.panelRaised, in: Capsule())
+                    .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
             }
             .padding(.horizontal, 16)
 
@@ -97,11 +102,17 @@ struct WelcomeFlow: View {
     private var welcome: some View {
         VStack(spacing: 22) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 72)).foregroundStyle(DeskTheme.accent)
+                .font(.system(size: 40, weight: .light)).foregroundStyle(DeskTheme.textPrimary)
+                .frame(width: 96, height: 96)
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                 .padding(.top, 24)
                 .accessibilityHidden(true)
             Text("Use your Mac from your iPhone")
-                .font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
+                .font(.system(.largeTitle, weight: .light)).tracking(-0.8)
+                .foregroundStyle(DeskTheme.textPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text("See your Mac's screen on your phone and control it with your finger, from the couch or across town.")
                 .font(.title3).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             InfoRow(icon: "clock", text: "Setup takes about 3 minutes. We'll go one step at a time.")
@@ -155,14 +166,17 @@ struct WelcomeFlow: View {
         VStack(alignment: .leading, spacing: 20) {
             Title(text: "Scan the code on your Mac", subtitle: "Point your iPhone's camera at the square code in Desk on your Mac. That's it.")
             Image(systemName: "qrcode.viewfinder")
-                .font(.system(size: 96)).foregroundStyle(DeskTheme.accent)
+                .font(.system(size: 72, weight: .light)).foregroundStyle(DeskTheme.textPrimary)
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
             BigButton(title: "Open the camera", systemImage: "camera.fill", prominent: true) { showScanner = true }
             BigButton(title: "Type the numbers instead", systemImage: "keyboard") { showTyping = true }
             if let n = discovery.nearby.first {
-                Text("Found \u{201C}\(n.name)\u{201D} on your Wi-Fi.")
-                    .font(.body).foregroundStyle(DeskTheme.success)
+                HStack(spacing: 8) {
+                    DeskDot(DeskTheme.success)
+                    Text("Found \u{201C}\(n.name)\u{201D} on your Wi-Fi.")
+                        .font(.body).foregroundStyle(DeskTheme.success)
+                }
             }
         }
     }
@@ -179,8 +193,10 @@ struct WelcomeFlow: View {
             .ignoresSafeArea()
             Text("Point at the square code on your Mac")
                 .font(.headline)
+                .foregroundStyle(DeskTheme.textPrimary)
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(DeskTheme.panel.opacity(0.92), in: Capsule())
+                .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
                 .padding(.top, 24)
         }
     }
@@ -193,7 +209,9 @@ private struct Title: View {
     let subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(text).font(.system(.largeTitle, design: .serif)).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.system(.largeTitle, weight: .light)).tracking(-0.8)
+                .foregroundStyle(DeskTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(subtitle).font(.title3).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -205,14 +223,16 @@ struct InfoRow: View {
     let text: String
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title3).foregroundStyle(DeskTheme.accent)
-                .frame(width: 32).accessibilityHidden(true)
+            Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(DeskTheme.textSecondary)
+                .frame(width: 32, height: 32)
+                .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+                .accessibilityHidden(true)
             Text(text).font(.body).foregroundStyle(DeskTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(16)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .deskCard()
         .accessibilityElement(children: .combine)
     }
 }
@@ -222,10 +242,12 @@ private struct NumberedStep: View {
     let text: LocalizedStringKey
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Text("\(n)").font(.headline).foregroundStyle(.black)
-                .frame(width: 34, height: 34).background(Color.white, in: Circle())
+            Text("\(n)").font(.system(size: 14, weight: .medium, design: .monospaced)).foregroundStyle(DeskTheme.textPrimary)
+                .frame(width: 34, height: 34)
+                .background(DeskTheme.panelRaised, in: Circle())
+                .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
                 .accessibilityHidden(true)
-            Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.body).foregroundStyle(DeskTheme.textPrimary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
@@ -239,8 +261,8 @@ private struct ProgressDots: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule().fill(i <= index ? DeskTheme.accent : DeskTheme.panelRaised)
-                    .frame(width: i == index ? 28 : 10, height: 10)
+                Capsule().fill(i <= index ? DeskTheme.textPrimary : DeskTheme.panelRaised)
+                    .frame(width: i == index ? 28 : 8, height: 8)
             }
         }
     }
@@ -257,7 +279,9 @@ struct PracticePad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Try the trackpad").font(.system(.largeTitle, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text("Try the trackpad").font(.system(.largeTitle, weight: .light)).tracking(-0.8)
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 Text(instruction).font(.title3).foregroundStyle(clicked ? DeskTheme.success : DeskTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.updatesFrequently)
@@ -266,10 +290,11 @@ struct PracticePad: View {
             GeometryReader { g in
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.45), Color(red: 0.45, green: 0.25, blue: 0.55)],
+                        .fill(LinearGradient(colors: [DeskTheme.panelRaised, DeskTheme.panel],
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                     Image(systemName: clicked ? "checkmark.circle.fill" : "star.fill")
-                        .font(.system(size: 34)).foregroundStyle(clicked ? DeskTheme.success : .yellow)
+                        .font(.system(size: 34)).foregroundStyle(clicked ? DeskTheme.success : DeskTheme.dotYellow)
                         .position(x: target.x * g.size.width, y: target.y * g.size.height)
                     Image(systemName: "cursorarrow")
                         .font(.system(size: 26)).foregroundStyle(.white).shadow(radius: 2)
@@ -282,7 +307,7 @@ struct PracticePad: View {
             RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous)
                 .fill(DeskTheme.trackpad)
                 .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous).stroke(DeskTheme.hairline))
-                .overlay(Text("Trackpad").font(.headline).foregroundStyle(DeskTheme.textTertiary))
+                .overlay(Text("trackpad").font(DeskType.label).foregroundStyle(DeskTheme.textTertiary))
                 .frame(height: 200)
                 .contentShape(Rectangle())
                 .gesture(
@@ -307,7 +332,7 @@ struct PracticePad: View {
 
             if clicked {
                 Button("Try again") { clicked = false; moved = false; cursor = CGPoint(x: 0.2, y: 0.3) }
-                    .font(.headline).frame(minHeight: 44)
+                    .buttonStyle(.desk(.secondary, fullWidth: false))
             }
         }
     }

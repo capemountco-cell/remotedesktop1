@@ -25,14 +25,16 @@ struct SessionSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
+                    DeskSectionLabel("Quick actions").padding(.top, 4)
                     actionTiles
                     qualityPicker
+                    DeskSectionLabel("Settings").padding(.top, 4)
                     VStack(spacing: 0) {
-                        FoldRow(title: "Display", summary: displaySummary, symbol: "display", tint: DeskTheme.accent,
+                        FoldRow(title: "Display", summary: displaySummary, symbol: "display", tint: DeskTheme.dotYellow,
                                 isOpen: binding(.display)) { displayBody }
                         RowDivider()
                         FoldRow(title: "Trackpad & keyboard", summary: inputSummary, symbol: "rectangle.and.hand.point.up.left",
-                                tint: Color(red: 0.37, green: 0.36, blue: 0.90), isOpen: binding(.input)) { inputBody }
+                                tint: DeskTheme.dotBlue, isOpen: binding(.input)) { inputBody }
                         RowDivider()
                         FoldRow(title: "Emma, AI tech", summary: geekSummary, symbol: "sparkles", tint: DeskTheme.geek,
                                 isOpen: binding(.geek)) { geekBody }
@@ -40,10 +42,11 @@ struct SessionSettingsView: View {
                         FoldRow(title: "Plan & payment", summary: billingSummary, symbol: "creditcard", tint: DeskTheme.success,
                                 isOpen: binding(.billing)) { BillingRows() }
                         RowDivider()
-                        FoldRow(title: "About this Mac", summary: aboutSummary, symbol: "info.circle", tint: Color.gray,
+                        FoldRow(title: "About this Mac", summary: aboutSummary, symbol: "info.circle", tint: DeskTheme.textSecondary,
                                 isOpen: binding(.about)) { aboutBody }
                     }
-                    .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairline))
 
                     Button(role: .destructive) {
                         dismiss()
@@ -58,7 +61,7 @@ struct SessionSettingsView: View {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(DeskTheme.panel)
+            .background(DeskTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog("Put \(session.mac.name) to sleep?", isPresented: $confirmSleep, titleVisibility: .visible) {
                 Button("Sleep", role: .destructive) {
@@ -87,14 +90,16 @@ struct SessionSettingsView: View {
                 .foregroundStyle(DeskTheme.textPrimary)
                 .frame(width: 44, height: 44)
                 .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(session.mac.name)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(DeskTheme.textPrimary)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Circle().fill(session.isConnected ? DeskTheme.success : DeskTheme.warning).frame(width: 8, height: 8)
-                    Text(statusLine).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    DeskDot(session.isConnected ? DeskTheme.success : DeskTheme.dotYellow, size: 7)
+                    Text(statusLine).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -102,20 +107,18 @@ struct SessionSettingsView: View {
             NavigationLink {
                 ConnectionCheckView(session: session)
             } label: {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(DeskTheme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(DeskTheme.panelRaised, in: Circle())
+                DeskIconLabel(systemImage: "waveform.path.ecg")
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Connection check")
             Button { dismiss() } label: {
                 Text("Done")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(DeskTheme.accent)
-                    .padding(.horizontal, 14)
+                    .foregroundStyle(DeskTheme.background)
+                    .padding(.horizontal, 16)
                     .frame(minHeight: 44)
-                    .background(DeskTheme.panelRaised, in: Capsule())
+                    .background(DeskTheme.textPrimary, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -142,10 +145,7 @@ struct SessionSettingsView: View {
 
     private var qualityPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Picture quality")
-                .font(.system(size: 13, weight: .semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(DeskTheme.textSecondary)
+            DeskSectionLabel("Picture quality")
             Picker("Picture quality", selection: $qualityPreset) {
                 ForEach(Array(StreamSettings.presets.enumerated()), id: \.offset) { i, p in Text(p.name).tag(i) }
             }
@@ -181,7 +181,7 @@ struct SessionSettingsView: View {
                         Text("\(d.name) \(d.width)×\(d.height)").font(.system(size: 15))
                         Spacer()
                         if d.id == session.activeDisplay {
-                            Image(systemName: "checkmark").foregroundStyle(DeskTheme.accent)
+                            Image(systemName: "checkmark").foregroundStyle(DeskTheme.success)
                         }
                     }
                     .frame(minHeight: 44)
@@ -202,9 +202,10 @@ struct SessionSettingsView: View {
             HStack {
                 Text("Pointer speed").font(.system(size: 15))
                 Spacer()
-                Text(String(format: "%.1f×", sensitivity)).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                Text(String(format: "%.1f×", sensitivity)).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
             }
             Slider(value: $sensitivity, in: 0.5...3) { Text("Pointer speed") }
+                .tint(DeskTheme.textPrimary)
         }
         .padding(.vertical, 6)
         SettingToggle(title: "Natural scrolling", isOn: $naturalScroll)
@@ -270,13 +271,15 @@ private struct FoldRow<Content: View>: View {
             Button { isOpen.toggle() } label: {
                 HStack(spacing: 12) {
                     Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(tint)
                         .frame(width: 32, height: 32)
-                        .background(tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
+                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.system(size: 16)).foregroundStyle(DeskTheme.textPrimary)
-                        Text(summary).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                        Text(summary).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
@@ -329,7 +332,7 @@ private struct InfoLine: View {
         HStack {
             Text(title).font(.system(size: 15))
             Spacer()
-            Text(value).font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary).textSelection(.enabled)
+            Text(value).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary).textSelection(.enabled)
         }
         .frame(minHeight: 40)
         .accessibilityElement(children: .combine)
@@ -355,8 +358,9 @@ private struct ActionTile: View {
             .foregroundStyle(tint)
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .background(tint == DeskTheme.textPrimary ? DeskTheme.panelRaised : tint.opacity(0.18),
+            .background(tint == DeskTheme.textPrimary ? DeskTheme.panel : tint.opacity(0.14),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeskTheme.hairline))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -367,20 +371,39 @@ struct ConnectionCheckView: View {
     @ObservedObject var session: SessionController
     var body: some View {
         List {
-            Section("Live") {
-                LabeledContent("Status", value: session.isConnected ? "Connected, encrypted" : "Not connected")
-                LabeledContent("Latency", value: session.latencyMs.map { "\($0) ms" } ?? "—")
-                LabeledContent("Frame rate", value: String(format: "%.0f fps", session.fps))
-                LabeledContent("Bandwidth", value: String(format: "%.1f Mbit/s", session.kbps / 1000))
-                LabeledContent("Picture", value: "\(Int(session.frameSize.width))×\(Int(session.frameSize.height))")
+            Section {
+                line("Status", session.isConnected ? "Connected, encrypted" : "Not connected",
+                     dot: session.isConnected ? DeskTheme.success : DeskTheme.dotYellow)
+                line("Latency", session.latencyMs.map { "\($0) ms" } ?? "—")
+                line("Frame rate", String(format: "%.0f fps", session.fps))
+                line("Bandwidth", String(format: "%.1f Mbit/s", session.kbps / 1000))
+                line("Picture", "\(Int(session.frameSize.width))×\(Int(session.frameSize.height))")
+            } header: {
+                Text("Live").deskFormHeaderStyle()
             }
-            Section("Tips") {
+            .listRowBackground(DeskTheme.panel)
+            Section {
                 Text("Under 60 ms feels instant. On a slow network choose Data saver in Picture quality.")
                 Text("To reach your Mac away from home, install Tailscale on both devices and sign in to the same account. Desk finds the Mac's Tailscale address automatically.")
+            } header: {
+                Text("Tips").deskFormHeaderStyle()
             }
             .font(.system(.footnote))
             .foregroundStyle(DeskTheme.textSecondary)
+            .listRowBackground(DeskTheme.panel)
         }
+        .deskFormBackground()
         .navigationTitle("Connection check")
+    }
+
+    private func line(_ title: String, _ value: String, dot: Color? = nil) -> some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                if let dot { DeskDot(dot, size: 7) }
+                Text(value).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
+            }
+        } label: {
+            Text(title).foregroundStyle(DeskTheme.textPrimary)
+        }
     }
 }

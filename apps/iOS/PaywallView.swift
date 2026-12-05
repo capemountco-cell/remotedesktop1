@@ -24,13 +24,7 @@ struct PaywallView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(DeskTheme.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(DeskTheme.panelRaised, in: Circle())
-                }
-                .accessibilityLabel("Close")
+                DeskIconButton(systemImage: "xmark", label: "Close") { dismiss() }
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.top, 14)
@@ -38,9 +32,12 @@ struct PaywallView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Text(title)
-                        .font(.system(size: 32, weight: .medium, design: .serif))
+                        .font(.system(size: 34, weight: .light))
+                        .tracking(-0.8)
+                        .foregroundStyle(DeskTheme.textPrimary)
                         .multilineTextAlignment(.center)
                         .padding(.top, 14)
+                        .accessibilityAddTraits(.isHeader)
                     Text(subtitle)
                         .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                         .multilineTextAlignment(.center)
@@ -61,15 +58,15 @@ struct PaywallView: View {
                     .padding(.top, 22)
 
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "info.circle").font(.system(size: 17)).accessibilityHidden(true)
+                        DeskDot(DeskTheme.dotBlue).padding(.top, 4)
                         Text("Free plan: \(free.remoteMinutes) minutes of remote control and \(free.emma) Emma messages a day. Your card is saved with Stripe so plans renew on their own. Cancel anytime in Settings.")
                             .font(.system(size: 13))
                             .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Color(white: 0.8))
-                    .padding(14)
+                    .foregroundStyle(DeskTheme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(white: 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .deskCard(padding: 14)
                     .padding(.top, 14)
 
                     Button("Already have Desk on another device?") { showLink = true }
@@ -82,7 +79,7 @@ struct PaywallView: View {
 
             VStack(spacing: 6) {
                 Text(fineprint)
-                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
@@ -92,13 +89,15 @@ struct PaywallView: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        if billing.busy { ProgressView().tint(.black) }
+                        if billing.busy { ProgressView().tint(DeskTheme.background) }
                         Text(continueTitle).font(.system(size: 17, weight: .semibold))
                     }
-                    .foregroundStyle(Color(white: 0.07))
+                    .foregroundStyle(DeskTheme.background)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Color(white: 0.96), in: Capsule())
+                    .background(DeskTheme.textPrimary, in: Capsule())
+                    .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
                 .disabled(billing.busy)
                 .accessibilityHint(selected == .day && billing.card.saved ? "Charges your saved card" : "Opens a secure Stripe payment page")
                 Button(endsSession ? "End session" : "Not now") { dismiss() }
@@ -108,7 +107,7 @@ struct PaywallView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
         }
-        .background(Color(white: 0.086).ignoresSafeArea())
+        .background(DeskTheme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await billing.refresh() }
         .onAppear {
@@ -169,16 +168,14 @@ struct PromoBanner: View {
     let promo: Promo
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "tag.fill").font(.title3).foregroundStyle(.black)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(promo.label): \(promo.percent_off)% off subscriptions").font(.headline).foregroundStyle(.black)
-                Text(endsText).font(.subheadline).foregroundStyle(.black.opacity(0.7))
+            DeskDot(DeskTheme.dotYellow)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(promo.label): \(promo.percent_off)% off subscriptions").font(.headline).foregroundStyle(DeskTheme.textPrimary)
+                Text(endsText).font(DeskType.meta).foregroundStyle(DeskTheme.dotYellow)
             }
             Spacer(minLength: 0)
         }
-        .padding(14)
-        .background(DeskTheme.warning, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+        .deskCard(padding: 14)
         .accessibilityElement(children: .combine)
     }
 
@@ -203,7 +200,7 @@ struct PlanCard: View {
                     HStack(spacing: 8) {
                         Text(plan.title).font(.system(size: 17, weight: .semibold))
                         if let badge {
-                            Text(badge.text).font(.system(size: 12, weight: .semibold))
+                            Text(badge.text).font(DeskType.label)
                                 .foregroundStyle(badge.fg)
                                 .padding(.horizontal, 9).padding(.vertical, 3)
                                 .background(badge.bg, in: Capsule())
@@ -216,18 +213,18 @@ struct PlanCard: View {
                         Text(priceText)
                         if savings > 0 {
                             Text("·")
-                            Text("Save \(savings)%").foregroundStyle(Color(red: 0.49, green: 0.85, blue: 0.54))
+                            Text("Save \(savings)%").foregroundStyle(DeskTheme.success)
                         }
                     }
-                    .font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
                 }
                 Spacer(minLength: 0)
                 ZStack {
                     if selected {
-                        Circle().fill(DeskTheme.accent)
-                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                        Circle().fill(DeskTheme.textPrimary)
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(DeskTheme.background)
                     } else {
-                        Circle().stroke(Color(white: 0.28), lineWidth: 2)
+                        Circle().strokeBorder(DeskTheme.hairlineStrong, lineWidth: 2)
                     }
                 }
                 .frame(width: 24, height: 24)
@@ -235,9 +232,10 @@ struct PlanCard: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(selected ? DeskTheme.accent : Color(white: 0.17), lineWidth: selected ? 2 : 1))
+            .background(selected ? DeskTheme.panelRaised : DeskTheme.panel,
+                        in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous)
+                .strokeBorder(selected ? DeskTheme.textPrimary.opacity(0.55) : DeskTheme.hairline, lineWidth: selected ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -257,9 +255,9 @@ struct PlanCard: View {
 
     private var badge: (text: String, fg: Color, bg: Color)? {
         switch plan {
-        case .annual: return ("Best value", Color(red: 0.35, green: 0.66, blue: 1), Color(red: 0.04, green: 0.16, blue: 0.32))
+        case .annual: return ("Best value", DeskTheme.success, DeskTheme.success.opacity(0.14))
         case .monthly: return trialDays > 0 ? ("\(trialDays) days free", DeskTheme.textSecondary, DeskTheme.panelRaised) : nil
-        case .day: return ("No subscription", Color(white: 0.82), Color(white: 0.17))
+        case .day: return ("No subscription", DeskTheme.textSecondary, DeskTheme.panelRaised)
         }
     }
 }
@@ -277,7 +275,7 @@ struct PlanRing: View {
             Circle().trim(from: 0, to: max(0.02, fraction))
                 .stroke(color, style: StrokeStyle(lineWidth: size / 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(label).font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
+            Text(label).font(.system(size: size * 0.3, weight: .medium, design: .monospaced))
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .padding(size / 6)
         }
@@ -305,7 +303,8 @@ struct PlanView: View {
                                      label: ringLabel, size: 64, color: e.active ? DeskTheme.accent : DeskTheme.danger)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(planTitle).font(.title2.weight(.bold))
+                                Text(planTitle).font(.system(size: 24, weight: .light)).tracking(-0.4)
+                                    .foregroundStyle(DeskTheme.textPrimary)
                                 Text(planSubtitle).font(.subheadline).foregroundStyle(DeskTheme.textSecondary)
                             }
                         }
@@ -325,9 +324,10 @@ struct PlanView: View {
                         if let linkCode {
                             VStack(spacing: 4) {
                                 Text(PairCode.format(linkCode.code))
-                                    .font(.system(.largeTitle, design: .monospaced, weight: .bold))
+                                    .font(.system(.largeTitle, design: .monospaced, weight: .medium))
+                                    .foregroundStyle(DeskTheme.textPrimary)
                                     .accessibilityLabel("Code \(linkCode.code.map(String.init).joined(separator: " "))")
-                                Text("Good for 10 minutes").font(.footnote).foregroundStyle(DeskTheme.textTertiary)
+                                Text("good for 10 minutes").font(DeskType.meta).foregroundStyle(DeskTheme.success)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -410,17 +410,18 @@ struct UsageBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(.subheadline.weight(.semibold))
+                Text(title).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
                 Spacer()
-                Text(detail).font(.subheadline).foregroundStyle(DeskTheme.textSecondary)
+                Text(detail).font(DeskType.meta).foregroundStyle(DeskTheme.textPrimary)
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(DeskTheme.panelRaised)
-                    Capsule().fill(color).frame(width: max(8, g.size.width * fraction))
+                    Capsule().fill(color).frame(width: max(6, g.size.width * fraction))
+                        .shadow(color: color.opacity(0.55), radius: 5)
                 }
             }
-            .frame(height: 8)
+            .frame(height: 6)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(detail)")
@@ -441,11 +442,14 @@ struct BigButton: View {
                 Text(title).multilineTextAlignment(.center)
             }
             .font(.headline)
-            .foregroundStyle(prominent ? Color.black : DeskTheme.textPrimary)
+            .foregroundStyle(prominent ? DeskTheme.background : DeskTheme.textPrimary)
             .frame(maxWidth: .infinity, minHeight: 54)
             .padding(.horizontal, 12)
-            .background(prominent ? Color.white : DeskTheme.panelRaised, in: Capsule())
+            .background(prominent ? DeskTheme.textPrimary : DeskTheme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(prominent ? Color.clear : DeskTheme.hairlineStrong))
+            .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -458,7 +462,10 @@ struct RedeemCodeSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Use your plan here").font(.title2.weight(.bold)).padding(.top, 24)
+            Text("Use your plan here").font(.system(size: 28, weight: .light)).tracking(-0.5)
+                .foregroundStyle(DeskTheme.textPrimary)
+                .padding(.top, 24)
+                .accessibilityAddTraits(.isHeader)
             Text("On a device that already has Desk, open Your plan and tap Add another device. Type the code it shows.")
                 .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             TextField("000 000", text: $code)
@@ -466,8 +473,10 @@ struct RedeemCodeSheet: View {
                 .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .focused($focused)
+                .foregroundStyle(DeskTheme.textPrimary)
                 .frame(minHeight: 64)
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusCard, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                 .accessibilityLabel("Six digit code")
             BigButton(title: billing.busy ? "Linking…" : "Link this device", prominent: true) {
                 Task { if await billing.redeemLinkCode(code.filter(\.isNumber)) { dismiss() } }
