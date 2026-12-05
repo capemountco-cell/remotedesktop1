@@ -386,6 +386,8 @@ struct SharedAppsRow: View {
 
     var body: some View {
         if !session.sharedApps.isEmpty {
+            // Centered when the apps fit; scrolls when they don't.
+            GeometryReader { geo in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(session.sharedApps.prefix(10)) { app in
@@ -413,6 +415,9 @@ struct SharedAppsRow: View {
                         .accessibilityAddTraits(app.isActive ? .isSelected : [])
                     }
                 }
+                .frame(minWidth: geo.size.width)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
             .frame(height: 40)
         }

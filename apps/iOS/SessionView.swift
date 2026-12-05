@@ -411,6 +411,8 @@ struct AppDock: View {
     @ObservedObject var session: SessionController
 
     var body: some View {
+        // Centered when the apps fit; scrolls from the left when they don't.
+        GeometryReader { geo in
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -441,11 +443,14 @@ struct AppDock: View {
                     }
                 }
                 .padding(.horizontal, 8)
+                .frame(minWidth: geo.size.width)
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             // A newly opened Mac app appears at the left end: bring the row back so it's in view.
             .onChange(of: session.apps.map(\.id)) { old, new in
                 if Set(new) != Set(old) { withAnimation(.snappy) { proxy.scrollTo("dock-start", anchor: .leading) } }
             }
+        }
         }
         .frame(height: 58)
     }
