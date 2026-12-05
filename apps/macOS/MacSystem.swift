@@ -160,7 +160,8 @@ enum MacSystem {
             ("Disk", shell("df -h / | tail -1")),
             ("Battery", shell("pmset -g batt | tail -n +2 | head -2")),
             ("Wi-Fi", shell("networksetup -getairportnetwork en0 2>/dev/null; ipconfig getifaddr en0")),
-            ("Top CPU", shell("ps -Aceo pid,pcpu,pmem,comm -r | head -6")),
+            // Desk itself is left out so Emma doesn't mistake the remote session for the user's problem.
+            ("Top CPU", shell("ps -Aceo pid,pcpu,pmem,comm -r | grep -v -w Desk | head -6")),
             ("Memory pressure", shell("memory_pressure -Q 2>/dev/null | tail -1")),
         ]
         return sections.filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1)" }.joined(separator: "\n")

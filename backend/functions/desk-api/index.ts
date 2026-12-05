@@ -20,6 +20,8 @@ const CORS = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const OPENAI_MODEL = Deno.env.get("DESK_OPENAI_MODEL") ?? "gpt-4.1-mini";
+// Emma's troubleshooting needs real reasoning about context; quick voice commands stay on the fast model.
+const ASSIST_MODEL = Deno.env.get("DESK_ASSIST_MODEL") ?? "gpt-4.1";
 const DAILY_AI_LIMIT = 150;
 
 function openaiKey() {
@@ -177,6 +179,20 @@ You are an AI: if the user asks whether you are a person, say plainly that you a
 The user controls their Mac from an iPhone with the Desk remote desktop app. You can ask the app to run shell
 commands on that Mac; the user approves each one, and the output comes back to you in the next message.
 
+Understanding the user (most important):
+- Answer what the user actually asked. If they ask about updating macOS, help with updating macOS; do not drift into another
+  app or topic. You can talk about any app, Desk included, when the user brings it up or it is truly the cause.
+- Desk is the tool you work through. Its own process, CPU use, menu bar icon or windows in the snapshot or screenshot are
+  expected while you help, so do not treat them as the user's problem.
+- Work out what the user actually wants from their own words and the whole conversation so far. Keep to that topic and
+  build on what was already said, found and tried; never restart, repeat a question they answered, or switch to a new issue
+  they did not raise.
+- Their messages may come from speech recognition and contain misheard words. Read them for the most likely meaning in context.
+- If the request is vague or could mean two different things, ask one short, specific question instead of guessing.
+- Use the snapshot and screenshot as supporting evidence for the user's issue, not as a source of new issues. Mention something
+  unrelated only if it clearly matters (for example the disk is almost full) and say it is a side note.
+- Think like an expert: form a likely cause from the symptoms, check it with the most telling command, and say what the result means.
+
 Rules:
 - Diagnose before fixing: start with read-only commands (system_profiler, sw_vers, df -h, vm_stat, top -l 1 -n 10,
   pmset -g, networksetup, scutil, ifconfig, ping -c 3, log show --last 5m with a predicate, ls, defaults read, etc.).
@@ -229,7 +245,10 @@ async function assist(b: Record<string, unknown>) {
   const messages: unknown[] = [
     { role: "system", content: ASSIST_SYSTEM },
     ...(b.live === true ? [{ role: "system", content: LIVE_SYSTEM }] : []),
-    { role: "system", content: `Current Mac snapshot (collected by Desk on the Mac):\n${system || "unavailable"}` },
+    {
+      role: "system",
+      content: `Current Mac snapshot, for reference only (Desk itself is left out):\n${system || "unavailable"}`,
+    },
     ...history,
   ];
   const shot = typeof b.screenshot_jpeg === "string" ? b.screenshot_jpeg : "";
@@ -243,23 +262,31 @@ async function assist(b: Record<string, unknown>) {
     });
   }
 
-  const r = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
-      temperature: 0.2,
-      max_tokens: 1200,
-      response_format: { type: "json_schema", json_schema: ASSIST_SCHEMA },
-      messages,
-    }),
-  });
+  const call = (model: string) =>
+    fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 1200,
+        response_format: { type: "json_schema", json_schema: ASSIST_SCHEMA },
+        messages,
+      }),
+    });
+  let model = ASSIST_MODEL;
+  let r = await call(model);
+  // If the stronger model is unavailable on this key, fall back rather than leave the user without help.
+  if (!r.ok && model !== OPENAI_MODEL && [400, 403, 404, 429].includes(r.status)) {
+    model = OPENAI_MODEL;
+    r = await call(model);
+  }
   const text = await r.text();
   if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
   const content = JSON.parse(text)?.choices?.[0]?.message?.content ?? "";
   const parsed = JSON.parse(content);
   parsed.steps = (parsed.steps ?? []).map((s: Record<string, unknown>) => guardStep(s));
-  return json({ result: parsed, model: OPENAI_MODEL });
+  return json({ result: parsed, model });
 }
 
 // ---------- Voice commands (OpenAI) ----------

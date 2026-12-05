@@ -367,7 +367,7 @@ struct GeekSquadView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 6) {
-                EmmaPhoto(height: 200).padding(.bottom, 8)
+                EmmaPhoto(height: 150).padding(.bottom, 8)
                 Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 22, weight: .semibold))
                 Text("Meet your personal Mac expert. From everyday hiccups to unexpected issues, she’ll find out what’s wrong and only make changes with your permission.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
