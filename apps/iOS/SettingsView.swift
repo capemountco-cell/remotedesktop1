@@ -18,7 +18,7 @@ struct SessionSettingsView: View {
     @State private var confirmSleep = false
     @State private var open: SettingsSection?
 
-    enum SettingsSection: Hashable { case display, input, geek, about }
+    enum SettingsSection: Hashable { case display, input, geek, billing, about }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +36,9 @@ struct SessionSettingsView: View {
                         RowDivider()
                         FoldRow(title: "Emma, AI tech", summary: geekSummary, symbol: "sparkles", tint: DeskTheme.geek,
                                 isOpen: binding(.geek)) { geekBody }
+                        RowDivider()
+                        FoldRow(title: "Plan & payment", summary: billingSummary, symbol: "creditcard", tint: DeskTheme.success,
+                                isOpen: binding(.billing)) { BillingRows() }
                         RowDivider()
                         FoldRow(title: "About this Mac", summary: aboutSummary, symbol: "info.circle", tint: Color.gray,
                                 isOpen: binding(.about)) { aboutBody }
@@ -225,6 +228,19 @@ struct SessionSettingsView: View {
     @ViewBuilder private var geekBody: some View {
         SettingToggle(title: "Speak replies", isOn: $voiceReplies)
         SettingToggle(title: "Let Emma see my screen", isOn: $shareScreen)
+    }
+
+    private var billingSummary: String {
+        let b = BillingStore.shared
+        let plan: String
+        switch b.entitlement.kind {
+        case _ where !b.isUnlimited: plan = "Free plan"
+        case "trial": plan = "Free trial"
+        case "pass": plan = "24-hour pass"
+        case "subscription": plan = b.entitlement.plan == "annual" ? "Yearly" : "Monthly"
+        default: plan = "Unlimited"
+        }
+        return b.card.saved ? "\(plan) · \(b.card.label)" : plan
     }
 
     private var aboutSummary: String {

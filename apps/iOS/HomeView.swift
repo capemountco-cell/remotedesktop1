@@ -15,6 +15,7 @@ struct HomeView: View {
     @State private var toast: String?
     @ObservedObject private var billing = BillingStore.shared
     @AppStorage(Prefs.onboarded) private var onboarded = false
+    @AppStorage("paywall.seen") private var paywallSeen = false
     @State private var showWelcome = false
     @State private var showPlan = false
     @State private var showPaywall = false
@@ -75,12 +76,17 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if showsPlanButton {
                     Button { showPlan = true } label: {
-                        PlanRing(fraction: BillingMath.remainingFraction(kind: billing.entitlement.kind, endsAt: billing.entitlement.endsDate),
-                                 label: ringLabel, size: 34,
-                                 color: billing.canConnect ? DeskTheme.accent : DeskTheme.danger)
-                            .frame(width: 44, height: 44)
+                        Group {
+                            if billing.isUnlimited {
+                                PlanRing(fraction: BillingMath.remainingFraction(kind: billing.entitlement.kind, endsAt: billing.entitlement.endsDate),
+                                         label: ringLabel, size: 34, color: DeskTheme.accent)
+                            } else {
+                                UsageRing(percent: billing.todayUsage.percentUsed, size: 34)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Your plan")
+                    .accessibilityLabel("Usage")
                     .accessibilityValue(planAccessibilityValue)
                     }
                 }
@@ -107,6 +113,11 @@ struct HomeView: View {
             discovery.start()
             if !onboarded && store.macs.isEmpty { showWelcome = true }
         }
+        .task {
+            // Returning users who never saw the plans get them once, and can close them.
+            try? await Task.sleep(for: .seconds(1.2))
+            if onboarded && !paywallSeen && !showWelcome && billing.billingEnabled && !billing.isUnlimited { showPaywall = true }
+        }
         .task { await billing.refresh() }
         .onChange(of: billing.message) { _, m in if let m { toast = m; billing.message = nil } }
         .fullScreenCover(isPresented: $showWelcome) {
@@ -122,9 +133,9 @@ struct HomeView: View {
                 showWelcome = false
             })
         }
-        .sheet(isPresented: $showPlan) { PlanView() }
+        .sheet(isPresented: $showPlan) { UsageView() }
         .sheet(isPresented: $showPaywall, onDismiss: resumePending) {
-            PaywallView(reason: "Start your free trial, or get a 24-hour pass, to connect to your Mac.")
+            PaywallView(reason: pending == nil ? nil : "You've used today's \(billing.todayUsage.remote_limit) free minutes of remote control.")
         }
         .sheet(isPresented: $showAdd) {
             AddMacView { mac, code, endpoint in
@@ -163,9 +174,7 @@ struct HomeView: View {
     }
 
     /// While Desk is free there's no plan to show, so the ring would only be a puzzle.
-    private var showsPlanButton: Bool {
-        billing.billingEnabled && (billing.entitlement.kind != "free" || !billing.canConnect)
-    }
+    private var showsPlanButton: Bool { billing.billingEnabled }
 
     private var ringLabel: String {
         let e = billing.entitlement
@@ -177,9 +186,12 @@ struct HomeView: View {
 
     private var planAccessibilityValue: String {
         let e = billing.entitlement
-        guard billing.canConnect else { return "No plan. Tap to see plans." }
+        guard billing.isUnlimited else {
+            let u = billing.todayUsage
+            return "\(u.percentUsed) percent of today's free use. \(u.remoteLeft) minutes left."
+        }
         if let end = e.endsDate, e.kind != "free" { return BillingMath.timeLeft(until: end) }
-        return "Active"
+        return "Unlimited"
     }
 
     private func resumePending() {

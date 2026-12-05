@@ -136,7 +136,9 @@ final class GeekSquadModel: ObservableObject {
         do {
             let r = try await DeskAPI.shared.assist(deviceID: DeviceIdentity.id, messages: history(),
                                                     systemInfo: systemInfo.isEmpty ? "Mac not connected right now." : systemInfo,
-                                                    screenshotJPEG: shot, live: live)
+                                                    screenshotJPEG: shot, live: live,
+                                                    accountToken: BillingStore.shared.accountToken)
+            BillingStore.shared.noteEmmaMessage()
             var msg = GeekMessage(role: .assistant, text: r.reply, done: r.done)
             msg.steps = r.steps.map { step in
                 var run = StepRun(step: step)
@@ -147,6 +149,11 @@ final class GeekSquadModel: ObservableObject {
             persist()
             if live || UserDefaults.standard.bool(forKey: Prefs.voiceReplies) { speak(r.spoken.isEmpty ? r.reply : r.spoken) }
             await runSafeStepsAutomatically(messageID: msg.id)
+        } catch let e as DeskAPI.APIError where e.code == "free_limit_reached" {
+            stopSpeaking()
+            messages.append(GeekMessage(role: .error, text: e.errorDescription ?? "Free limit reached."))
+            persist()
+            BillingStore.shared.noteEmmaLimitReached()
         } catch {
             messages.append(GeekMessage(role: .error, text: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
             persist()
@@ -281,6 +288,8 @@ struct GeekSquadView: View {
     @AppStorage(Prefs.voiceReplies) private var voiceReplies = true
     @AppStorage(Prefs.shareScreenWithAI) private var shareScreen = true
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var billing = BillingStore.shared
+    @State private var showPaywall = false
 
     init(session: SessionController) {
         _model = StateObject(wrappedValue: GeekSquadModel(session: session))
@@ -318,6 +327,14 @@ struct GeekSquadView: View {
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $inCall) {
             EmmaCallView(model: model) { inCall = false }
+        }
+        .onChange(of: billing.limitReason) { _, reason in
+            guard reason != nil else { return }
+            inCall = false
+            Task { try? await Task.sleep(for: .milliseconds(500)); showPaywall = true }
+        }
+        .sheet(isPresented: $showPaywall, onDismiss: { billing.limitReason = nil }) {
+            PaywallView(reason: billing.limitReason)
         }
     }
 

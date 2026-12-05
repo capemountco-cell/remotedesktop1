@@ -18,6 +18,7 @@ public final class DeskAPI {
             switch code {
             case "not_found": return "No Mac with that Desk ID. Open Desk on the Mac and check the number."
             case "daily_limit_reached": return "You've reached today's limit for Emma. Try again tomorrow."
+            case "free_limit_reached": return "You've used today's free messages with Emma. Get a plan or a 24-hour pass to keep going."
             case "openai_not_configured": return "The AI service isn't set up on the server yet."
             case "elevenlabs_not_configured": return "Voice isn't set up on the server yet."
             case "desk_id_taken": return "That Desk ID belongs to another Mac."
@@ -101,7 +102,8 @@ public final class DeskAPI {
         public init(role: String, content: String) { self.role = role; self.content = content }
     }
 
-    public func assist(deviceID: String, messages: [ChatTurn], systemInfo: String, screenshotJPEG: Data?, live: Bool = false) async throws -> AssistResult {
+    public func assist(deviceID: String, messages: [ChatTurn], systemInfo: String, screenshotJPEG: Data?, live: Bool = false,
+                       accountToken: String? = nil) async throws -> AssistResult {
         var body: [String: Any] = [
             "action": "assist",
             "device_id": deviceID,
@@ -110,6 +112,7 @@ public final class DeskAPI {
         ]
         if let shot = screenshotJPEG { body["screenshot_jpeg"] = shot.base64EncodedString() }
         if live { body["live"] = true }
+        if let accountToken { body["token"] = accountToken }
         return try await call(body, as: AssistResponse.self, timeout: 90).result
     }
 

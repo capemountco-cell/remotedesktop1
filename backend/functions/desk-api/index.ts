@@ -9,6 +9,7 @@
 //   voice_intent (iPhone)     -> OpenAI decides whether a spoken phrase is text to type or something to do on the Mac
 //   speak     (iPhone)        -> ElevenLabs text-to-speech for the assistant's reply (base64 mp3)
 //   release_upload (CI/admin) -> signed upload URL for the public desk-downloads bucket
+//   entitlement / usage_tick / buy_pass / card_setup / settings -> plans, free daily allowance, saved card
 //
 // OpenAI and ElevenLabs keys live only in Supabase secrets; apps never see them.
 
@@ -92,6 +93,14 @@ Deno.serve(async (req) => {
         return await linkCodeCreate(body);
       case "link_code_redeem":
         return await linkCodeRedeem(body);
+      case "usage_tick":
+        return await usageTick(body);
+      case "buy_pass":
+        return await buyPass(body);
+      case "card_setup":
+        return await cardSetup(body);
+      case "settings":
+        return await saveSettings(body);
       default:
         return json({ error: "unknown_action" }, 400);
     }
@@ -230,6 +239,14 @@ async function assist(b: Record<string, unknown>) {
   const device = String(b.device_id ?? "");
   if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
   if (!(await bump(device))) return json({ error: "daily_limit_reached" }, 429);
+  // Free plan: a few Emma messages a day; paid plans (or a pass) are unlimited.
+  const acct = await authAccount(b);
+  if (acct && billingEnabled() && !entitlementOf(acct).active) {
+    const used = await usageAdd(`free_ai:${acct.id}`, 1);
+    if (used > FREE.emma && !(await autoPass(acct))) {
+      return json({ error: "free_limit_reached", usage: await usageOf(acct) }, 402);
+    }
+  }
 
   const history = (Array.isArray(b.messages) ? b.messages : [])
     .filter(
@@ -456,17 +473,20 @@ async function speak(b: Record<string, unknown>) {
 
 
 // ---------- Billing (Stripe) ----------
-// Desk Unlimited: $4.99/month or $29.99/year with a 4-day free trial, or a $0.99 24-hour pass.
+// Desk Unlimited: $2.99/month or $9.99/year with a 3-day free trial (card required, billed after),
+// or a $0.99 24-hour pass ("pay as you go"). Without a plan: a free daily allowance.
 // One account works on unlimited devices. Promotions (e.g. Black Friday 50% off) apply to
 // subscriptions automatically, no code needed.
 
 const PLANS = {
-  monthly: { lookup: "desk_unlimited_monthly", amount: 499, interval: "month", name: "Desk Unlimited (monthly)" },
-  annual: { lookup: "desk_unlimited_annual", amount: 2999, interval: "year", name: "Desk Unlimited (annual)" },
+  monthly: { lookup: "desk_unlimited_monthly_299", amount: 299, interval: "month", name: "Desk Unlimited (monthly)" },
+  annual: { lookup: "desk_unlimited_annual_999", amount: 999, interval: "year", name: "Desk Unlimited (annual)" },
   day: { lookup: "desk_pass_24h", amount: 99, interval: null, name: "Desk 24-hour pass" },
 } as const;
 type PlanKey = keyof typeof PLANS;
-const TRIAL_DAYS = 4;
+const TRIAL_DAYS = 3;
+/// Free plan, per account per day (UTC): minutes of remote control and Emma messages.
+const FREE = { remoteMinutes: 30, emma: 10 };
 
 function billingEnabled() {
   return Boolean(Deno.env.get("STRIPE_SECRET_KEY"));
@@ -508,6 +528,7 @@ async function pricing() {
   return {
     plans: [price("annual"), price("monthly"), price("day")],
     trial_days: TRIAL_DAYS,
+    free: FREE,
     promo,
     billing_enabled: billingEnabled(),
   };
@@ -564,6 +585,7 @@ async function accountCreate(b: Record<string, unknown>) {
 type Account = {
   id: string; stripe_customer_id: string | null; email: string | null; plan: string | null; sub_status: string | null;
   sub_period_end: string | null; pass_expires_at: string | null; trial_used: boolean; checked_at: string | null;
+  auto_pass?: boolean; card_brand?: string | null; card_last4?: string | null; card_exp?: string | null;
 };
 
 async function authAccount(b: Record<string, unknown>): Promise<Account | null> {
@@ -603,8 +625,32 @@ async function syncFromStripe(a: Account): Promise<Account> {
     }
     if (!a.email && s.customer_details?.email) patch.email = s.customer_details.email;
   }
+  try {
+    Object.assign(patch, await syncCard(a.stripe_customer_id, live?.status && live.status !== "canceled" ? live.id : null));
+  } catch (e) {
+    console.error("card sync failed", e);
+  }
   const rows = await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", patch, "return=representation");
   return rows[0];
+}
+
+/// The card Stripe bills: the newest saved card becomes the default for renewals and passes.
+async function syncCard(customer: string, subscription: string | null) {
+  const cus = await stripe(`customers/${customer}`);
+  const current = cus.invoice_settings?.default_payment_method as string | null;
+  const cards = await stripe(`payment_methods?customer=${customer}&type=card&limit=1`);
+  const newest = cards.data?.[0];
+  if (!newest) return { card_brand: null, card_last4: null, card_exp: null };
+  if (newest.id !== current) {
+    await stripe(`customers/${customer}`, { "invoice_settings[default_payment_method]": newest.id });
+    if (subscription) await stripe(`subscriptions/${subscription}`, { default_payment_method: newest.id });
+  }
+  const c = newest.card ?? {};
+  return {
+    card_brand: String(c.brand ?? "card"),
+    card_last4: String(c.last4 ?? ""),
+    card_exp: c.exp_month ? `${String(c.exp_month).padStart(2, "0")}/${String(c.exp_year).slice(-2)}` : null,
+  };
 }
 
 function entitlementOf(a: Account) {
@@ -648,7 +694,141 @@ async function entitlement(b: Record<string, unknown>) {
   if (stale && billingEnabled()) {
     try { a = await syncFromStripe(a); } catch (e) { console.error("stripe sync failed", e); }
   }
-  return json({ entitlement: entitlementOf(a), pricing: await pricing() });
+  return json({ entitlement: entitlementOf(a), pricing: await pricing(), usage: await usageOf(a), card: cardOf(a) });
+}
+
+function cardOf(a: Account) {
+  return a.card_last4
+    ? { brand: a.card_brand ?? "card", last4: a.card_last4, exp: a.card_exp ?? null, auto_pass: Boolean(a.auto_pass) }
+    : { brand: null, last4: null, exp: null, auto_pass: Boolean(a.auto_pass) };
+}
+
+// ---------- Free daily allowance ----------
+
+async function usageAdd(key: string, n: number): Promise<number> {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_usage_add`, {
+    method: "POST",
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_key: key, p_n: n }),
+  });
+  return r.ok ? Number(await r.json()) : 0;
+}
+
+async function usageOf(a: Account) {
+  const today = new Date().toISOString().slice(0, 10);
+  const keys = [`free_remote:${a.id}`, `free_ai:${a.id}`];
+  const rows = await rest(`desk_ai_usage?day=eq.${today}&device_id=in.(${keys.map((k) => `"${k}"`).join(",")})&select=device_id,requests`);
+  const used = (k: string) => (Array.isArray(rows) ? rows.find((r) => r.device_id === k)?.requests ?? 0 : 0);
+  const reset = new Date(`${today}T00:00:00Z`);
+  reset.setUTCDate(reset.getUTCDate() + 1);
+  return {
+    unlimited: !billingEnabled() || entitlementOf(a).active,
+    remote_used: Math.min(used(keys[0]), FREE.remoteMinutes),
+    remote_limit: FREE.remoteMinutes,
+    emma_used: Math.min(used(keys[1]), FREE.emma),
+    emma_limit: FREE.emma,
+    resets_at: reset.toISOString(),
+  };
+}
+
+/// Pay as you go: with the switch on and a saved card, buy a 24-hour pass when the free allowance runs out.
+async function autoPass(a: Account) {
+  if (!a.auto_pass || !a.stripe_customer_id || !a.card_last4) return false;
+  return (await chargePass(a)).ok;
+}
+
+async function chargePass(a: Account): Promise<{ ok: boolean; error?: string }> {
+  if (!a.stripe_customer_id) return { ok: false, error: "no_card" };
+  const cus = await stripe(`customers/${a.stripe_customer_id}`);
+  const pm = cus.invoice_settings?.default_payment_method as string | null;
+  if (!pm) return { ok: false, error: "no_card" };
+  try {
+    const pi = await stripe("payment_intents", {
+      amount: String(PLANS.day.amount),
+      currency: "usd",
+      customer: a.stripe_customer_id,
+      payment_method: pm,
+      confirm: "true",
+      off_session: "true",
+      description: "Desk 24-hour pass, unlimited devices",
+      "metadata[desk_account]": a.id,
+      "metadata[desk_plan]": "day",
+    });
+    if (pi.status !== "succeeded") return { ok: false, error: "card_needs_action" };
+    await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_credit_pass`, {
+      method: "POST",
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_session: pi.id, p_account: a.id }),
+    });
+    return { ok: true };
+  } catch (e) {
+    console.error("pass charge failed", e);
+    return { ok: false, error: "card_declined" };
+  }
+}
+
+/// Called once a minute while a free account is connected. Answers whether the session may go on.
+async function usageTick(b: Record<string, unknown>) {
+  let a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  if (!billingEnabled() || entitlementOf(a).active) return json({ ok: true, usage: await usageOf(a) });
+  const minutes = Math.max(0, Math.min(5, Number(b.minutes ?? 1) || 0));
+  const used = await usageAdd(`free_remote:${a.id}`, minutes);
+  let bought = false;
+  if (used > FREE.remoteMinutes) {
+    bought = await autoPass(a);
+    if (bought) a = (await rest(`desk_accounts?id=eq.${a.id}&select=*`))[0] as Account;
+  }
+  const usage = await usageOf(a);
+  return json({ ok: usage.unlimited || used <= FREE.remoteMinutes, bought_pass: bought, usage, entitlement: entitlementOf(a) });
+}
+
+/// One-tap 24-hour pass with the saved card; the app falls back to Checkout when this can't be done.
+async function buyPass(b: Record<string, unknown>) {
+  let a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  if (!billingEnabled()) return json({ error: "billing_not_configured" }, 503);
+  const r = await chargePass(a);
+  if (!r.ok) return json({ error: r.error ?? "card_declined" }, 402);
+  a = (await rest(`desk_accounts?id=eq.${a.id}&select=*`))[0] as Account;
+  return json({ entitlement: entitlementOf(a), usage: await usageOf(a), card: cardOf(a) });
+}
+
+/// Stripe-hosted page to add or change the saved card.
+async function cardSetup(b: Record<string, unknown>) {
+  const a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  if (!billingEnabled()) return json({ error: "billing_not_configured" }, 503);
+  const customer = await ensureCustomer(a);
+  const back = `${SUPABASE_URL}/functions/v1/desk-api?return=`;
+  const session = await stripe("checkout/sessions", {
+    mode: "setup",
+    customer,
+    currency: "usd",
+    "payment_method_types[0]": "card",
+    success_url: `${back}success`,
+    cancel_url: `${back}cancel`,
+  });
+  await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { checked_at: null });
+  return json({ url: session.url });
+}
+
+async function saveSettings(b: Record<string, unknown>) {
+  const a = await authAccount(b);
+  if (!a) return json({ error: "unauthorized" }, 401);
+  const patch: Record<string, unknown> = {};
+  if (typeof b.auto_pass === "boolean") patch.auto_pass = b.auto_pass;
+  const rows = Object.keys(patch).length
+    ? await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", patch, "return=representation")
+    : [a];
+  return json({ card: cardOf(rows[0]) });
+}
+
+async function ensureCustomer(a: Account) {
+  if (a.stripe_customer_id) return a.stripe_customer_id;
+  const id = (await stripe("customers", { "metadata[desk_account]": a.id, description: "Desk account" })).id as string;
+  await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { stripe_customer_id: id });
+  return id;
 }
 
 async function checkout(b: Record<string, unknown>) {
@@ -657,14 +837,10 @@ async function checkout(b: Record<string, unknown>) {
   if (!billingEnabled()) return json({ error: "billing_not_configured" }, 503);
   const plan = String(b.plan ?? "") as PlanKey;
   if (!(plan in PLANS)) return json({ error: "bad_plan" }, 400);
-  let customer = a.stripe_customer_id;
-  if (!customer) {
-    customer = (await stripe("customers", { "metadata[desk_account]": a.id, description: "Desk account" })).id as string;
-    await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { stripe_customer_id: customer });
-  }
+  const customer = await ensureCustomer(a);
   const back = `${SUPABASE_URL}/functions/v1/desk-api?return=`;
   const form: Record<string, string> = {
-    customer: customer!,
+    customer,
     client_reference_id: a.id,
     "line_items[0][price]": await priceID(plan),
     "line_items[0][quantity]": "1",
@@ -676,14 +852,15 @@ async function checkout(b: Record<string, unknown>) {
   if (plan === "day") {
     form.mode = "payment";
     form["payment_intent_data[description]"] = "Desk 24-hour pass, unlimited devices";
+    // Keep the card for one-tap passes and pay as you go.
+    form["payment_intent_data[setup_future_usage]"] = "off_session";
   } else {
     form.mode = "subscription";
     form["subscription_data[metadata][desk_account]"] = a.id;
     if (!a.trial_used) {
+      // The card is taken up front and Stripe bills it automatically when the trial ends.
       form["subscription_data[trial_period_days]"] = String(TRIAL_DAYS);
-      // No card needed to start the trial; Stripe emails a reminder to add one before it ends.
-      form.payment_method_collection = "if_required";
-      form["subscription_data[trial_settings][end_behavior][missing_payment_method]"] = "cancel";
+      form.payment_method_collection = "always";
     }
     const promo = await currentPromo();
     if (promo) form["discounts[0][coupon]"] = await promoCoupon(promo.percent_off);

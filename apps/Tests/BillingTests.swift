@@ -78,4 +78,48 @@ final class BillingTests: XCTestCase {
         XCTAssertEqual(fitted.width, 1142); XCTAssertEqual(fitted.height, 1818)
         XCTAssertGreaterThanOrEqual(PhoneDisplayMath.size(nativePortrait: CGSize(width: 100, height: 200), landscape: false).height, 640)
     }
+
+    func testNewPricesAndTrial() {
+        let p = Pricing.fallback
+        XCTAssertEqual(p.price(.annual)?.amount_cents, 999)
+        XCTAssertEqual(p.price(.monthly)?.amount_cents, 299)
+        XCTAssertEqual(p.price(.day)?.amount_cents, 99)
+        XCTAssertEqual(p.trial_days, 3)
+        // $9.99/yr vs 12 × $2.99 = $35.88 → 72% saved.
+        XCTAssertEqual(BillingMath.annualSavings(annualCents: 999, monthlyCents: 299), 72)
+    }
+
+    func testFreePlanAllowsConnectingUntilMinutesRunOut() {
+        let now = Date()
+        let later = BillingMath.iso(now.addingTimeInterval(3_600))
+        let some = Usage(unlimited: false, remote_used: 12, remote_limit: 30, emma_used: 10, emma_limit: 10, resets_at: later)
+        let spent = Usage(unlimited: false, remote_used: 30, remote_limit: 30, emma_used: 2, emma_limit: 10, resets_at: later)
+        XCTAssertTrue(BillingMath.canConnect(.none, usage: some, checkedAt: now, now: now))
+        XCTAssertFalse(BillingMath.canConnect(.none, usage: spent, checkedAt: now, now: now))
+        XCTAssertEqual(some.remoteLeft, 18)
+        XCTAssertEqual(some.emmaLeft, 0)
+        XCTAssertEqual(some.percentUsed, 100)
+        XCTAssertEqual(spent.percentUsed, 100)
+        // A plan beats an empty allowance.
+        XCTAssertTrue(BillingMath.canConnect(ent("pass", ends: now.addingTimeInterval(3_600)), usage: spent, checkedAt: now, now: now))
+    }
+
+    func testUsageResetsAfterMidnight() {
+        let now = Date()
+        let u = Usage(unlimited: false, remote_used: 30, remote_limit: 30, emma_used: 7, emma_limit: 10,
+                      resets_at: BillingMath.iso(now.addingTimeInterval(-60)))
+        let c = u.current(now: now)
+        XCTAssertEqual(c.remote_used, 0)
+        XCTAssertEqual(c.emma_used, 0)
+        XCTAssertGreaterThan(c.resetsDate!, now)
+        XCTAssertTrue(BillingMath.canConnect(.none, usage: u, checkedAt: now, now: now))
+    }
+
+    func testCardLabel() throws {
+        let c = try JSONDecoder().decode(CardInfo.self, from: Data(#"{"brand":"visa","last4":"4242","exp":"08/28","auto_pass":true}"#.utf8))
+        XCTAssertEqual(c.label, "Visa •••• 4242")
+        XCTAssertTrue(c.saved)
+        XCTAssertFalse(CardInfo.none.saved)
+        XCTAssertEqual(CardInfo.none.label, "No card saved")
+    }
 }

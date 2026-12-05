@@ -12,6 +12,8 @@ struct SessionView: View {
     @State private var showGeek = false
     @State private var showDisplays = false
     @StateObject private var voice = VoiceTyper()
+    @ObservedObject private var billing = BillingStore.shared
+    @State private var showLimit = false
     @AppStorage(Prefs.fillScreen) private var fillScreen = false
     @AppStorage(Prefs.hardwareKeyboard) private var hardwareKeyboard = true
 
@@ -71,6 +73,13 @@ struct SessionView: View {
         .sheet(isPresented: $showGeek) {
             GeekSquadView(session: session)
         }
+        .sheet(isPresented: $showLimit, onDismiss: {
+            // Closed without a plan or pass: the free minutes are gone, so the session ends.
+            if !billing.canConnect { close() }
+        }) {
+            PaywallView(reason: "You've used today's \(billing.todayUsage.remote_limit) free minutes of remote control.")
+        }
+        .task(id: session.isConnected) { await countFreeMinutes() }
         .confirmationDialog("Display", isPresented: $showDisplays, titleVisibility: .visible) {
             ForEach(session.displays) { d in
                 Button("\(d.name) · \(d.width)×\(d.height)\(d.id == session.activeDisplay ? " ✓" : "")") {
@@ -83,6 +92,22 @@ struct SessionView: View {
                 session.setPhoneDisplay(on)
             }
             Button(fillScreen ? "Fit screen" : "Fill screen") { fillScreen.toggle() }
+        }
+    }
+
+    /// Free plan: one minute is counted on the server for each minute connected.
+    private func countFreeMinutes() async {
+        guard session.isConnected else { return }
+        while !Task.isCancelled && session.isConnected {
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, session.isConnected, !billing.isUnlimited else { continue }
+            if !(await billing.tickRemoteMinute()) {
+                showSettings = false
+                showGeek = false
+                try? await Task.sleep(for: .milliseconds(600))
+                showLimit = true
+                return
+            }
         }
     }
 

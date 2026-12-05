@@ -46,23 +46,86 @@ public struct Promo: Codable, Equatable {
     public var endsDate: Date? { BillingMath.parseDate(ends_at) }
 }
 
+/// The free plan's daily allowance.
+public struct FreeAllowance: Codable, Equatable {
+    public let remoteMinutes: Int
+    public let emma: Int
+    public init(remoteMinutes: Int, emma: Int) { self.remoteMinutes = remoteMinutes; self.emma = emma }
+    public static let standard = FreeAllowance(remoteMinutes: 30, emma: 10)
+}
+
 public struct Pricing: Codable, Equatable {
     public let plans: [PlanPrice]
     public let trial_days: Int
     public let promo: Promo?
     public let billing_enabled: Bool?
-    public init(plans: [PlanPrice], trial_days: Int, promo: Promo?, billing_enabled: Bool?) {
+    public let free: FreeAllowance?
+    public init(plans: [PlanPrice], trial_days: Int, promo: Promo?, billing_enabled: Bool?, free: FreeAllowance? = .standard) {
         self.plans = plans; self.trial_days = trial_days; self.promo = promo; self.billing_enabled = billing_enabled
+        self.free = free
     }
+    public var allowance: FreeAllowance { free ?? .standard }
 
     public func price(_ p: BillingPlan) -> PlanPrice? { plans.first { $0.plan == p.rawValue } }
 
     /// Offline fallback, matching the server's list prices.
     public static let fallback = Pricing(plans: [
-        PlanPrice(plan: "annual", amount_cents: 2999, sale_cents: 2999, interval: "year"),
-        PlanPrice(plan: "monthly", amount_cents: 499, sale_cents: 499, interval: "month"),
+        PlanPrice(plan: "annual", amount_cents: 999, sale_cents: 999, interval: "year"),
+        PlanPrice(plan: "monthly", amount_cents: 299, sale_cents: 299, interval: "month"),
         PlanPrice(plan: "day", amount_cents: 99, sale_cents: 99, interval: nil),
-    ], trial_days: 4, promo: nil, billing_enabled: true)
+    ], trial_days: 3, promo: nil, billing_enabled: true)
+}
+
+/// Today's use of the free plan, from the server. `unlimited` when a plan or pass is on.
+public struct Usage: Codable, Equatable {
+    public let unlimited: Bool
+    public let remote_used: Int
+    public let remote_limit: Int
+    public let emma_used: Int
+    public let emma_limit: Int
+    public let resets_at: String
+    public init(unlimited: Bool, remote_used: Int, remote_limit: Int, emma_used: Int, emma_limit: Int, resets_at: String) {
+        self.unlimited = unlimited; self.remote_used = remote_used; self.remote_limit = remote_limit
+        self.emma_used = emma_used; self.emma_limit = emma_limit; self.resets_at = resets_at
+    }
+    public static func fresh(_ a: FreeAllowance = .standard) -> Usage {
+        Usage(unlimited: false, remote_used: 0, remote_limit: a.remoteMinutes, emma_used: 0, emma_limit: a.emma,
+              resets_at: BillingMath.iso(BillingMath.nextUTCMidnight()))
+    }
+    public var resetsDate: Date? { BillingMath.parseDate(resets_at) }
+    public var remoteLeft: Int { max(0, remote_limit - remote_used) }
+    public var emmaLeft: Int { max(0, emma_limit - emma_used) }
+    public var remoteFraction: Double { remote_limit > 0 ? min(1, Double(remote_used) / Double(remote_limit)) : 0 }
+    public var emmaFraction: Double { emma_limit > 0 ? min(1, Double(emma_used) / Double(emma_limit)) : 0 }
+    /// The fuller of the two allowances, 0...100, for the ring.
+    public var percentUsed: Int { Int((max(remoteFraction, emmaFraction) * 100).rounded()) }
+
+    /// After the reset time passes the counters start again, even before the server is asked.
+    public func current(now: Date = Date()) -> Usage {
+        guard let r = resetsDate, r <= now else { return self }
+        return Usage(unlimited: unlimited, remote_used: 0, remote_limit: remote_limit, emma_used: 0, emma_limit: emma_limit,
+                     resets_at: BillingMath.iso(BillingMath.nextUTCMidnight(after: now)))
+    }
+}
+
+/// The card Stripe keeps on file, and the pay-as-you-go switch.
+public struct CardInfo: Codable, Equatable {
+    public let brand: String?
+    public let last4: String?
+    public let exp: String?
+    public let auto_pass: Bool
+    public init(brand: String?, last4: String?, exp: String?, auto_pass: Bool) {
+        self.brand = brand; self.last4 = last4; self.exp = exp; self.auto_pass = auto_pass
+    }
+    public static let none = CardInfo(brand: nil, last4: nil, exp: nil, auto_pass: false)
+    public var saved: Bool { !(last4 ?? "").isEmpty }
+    /// "Visa •••• 4242"
+    public var label: String {
+        guard let last4, saved else { return "No card saved" }
+        let b = (brand ?? "card")
+        let name = ["visa": "Visa", "mastercard": "Mastercard", "amex": "Amex", "discover": "Discover"][b.lowercased()] ?? b.capitalized
+        return "\(name) •••• \(last4)"
+    }
 }
 
 public struct Entitlement: Codable, Equatable {
@@ -91,6 +154,26 @@ public struct Entitlement: Codable, Equatable {
 public enum BillingMath {
     /// How long a cached "active" answer is trusted when the server can't be reached.
     public static let offlineGrace: TimeInterval = 3 * 86_400
+
+    public static func iso(_ d: Date) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f.string(from: d)
+    }
+
+    public static func nextUTCMidnight(after now: Date = Date()) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let start = cal.startOfDay(for: now)
+        return cal.date(byAdding: .day, value: 1, to: start)!
+    }
+
+    /// Free accounts can connect while today's remote minutes last; paid ones per `canConnect`.
+    public static func canConnect(_ e: Entitlement, usage: Usage?, checkedAt: Date?, now: Date = Date()) -> Bool {
+        if canConnect(e, checkedAt: checkedAt, now: now) { return true }
+        guard let u = usage?.current(now: now) else { return true }
+        return u.remoteLeft > 0
+    }
 
     public static func parseDate(_ s: String) -> Date? {
         let f = ISO8601DateFormatter()
@@ -131,7 +214,7 @@ public enum BillingMath {
         let total: TimeInterval
         switch kind {
         case "pass": total = 86_400
-        case "trial": total = 4 * 86_400
+        case "trial": total = 3 * 86_400
         default: total = 31 * 86_400
         }
         return min(1, max(0, endsAt.timeIntervalSince(now) / total))

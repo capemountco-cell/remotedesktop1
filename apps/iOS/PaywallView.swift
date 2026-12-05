@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// "Get Desk Unlimited": selectable plan cards, sale prices, one big Continue button.
+/// "Unlimited Desk": three plans as selectable rows, one big Continue button, and "Not now".
+/// Shown once on first launch, whenever a free limit runs out, and from Usage and Settings.
 struct PaywallView: View {
     @ObservedObject private var billing = BillingStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -9,88 +10,111 @@ struct PaywallView: View {
     var reason: String? = nil
 
     private var pricing: Pricing { billing.pricing }
+    private var free: FreeAllowance { pricing.allowance }
     private var trialDays: Int { billing.entitlement.trial_available && selected.isSubscription ? pricing.trial_days : 0 }
+    private var anyTrial: Int { billing.entitlement.trial_available ? pricing.trial_days : 0 }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.body.weight(.semibold))
-                            .foregroundStyle(DeskTheme.textSecondary)
-                            .frame(width: 44, height: 44)
-                            .background(DeskTheme.panelRaised, in: Circle())
-                    }
-                    .accessibilityLabel("Close")
-                    Spacer()
+        VStack(spacing: 0) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(DeskTheme.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(DeskTheme.panelRaised, in: Circle())
                 }
+                .accessibilityLabel("Close")
+                Spacer()
+            }
+            .padding(.horizontal, 16).padding(.top, 14)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(reason == nil ? "Get Desk Unlimited" : "Keep using Desk")
-                        .font(.system(.largeTitle, design: .serif, weight: .regular))
+            ScrollView {
+                VStack(spacing: 0) {
+                    Text(reason == nil ? "Unlimited Desk" : "Need more usage?")
+                        .font(.system(size: 32, weight: .medium, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 14)
+                    Text(subtitle)
+                        .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(reason ?? "Use your Mac from your iPhone as much as you like, on every device you own.")
-                        .font(.body).foregroundStyle(DeskTheme.textSecondary)
-                }
+                        .padding(.top, 8).padding(.horizontal, 12)
 
-                if let promo = pricing.promo {
-                    PromoBanner(promo: promo)
-                }
+                    if let promo = pricing.promo { PromoBanner(promo: promo).padding(.top, 16) }
 
-                VStack(spacing: 12) {
-                    ForEach(BillingPlan.allCases) { plan in
-                        PlanCard(plan: plan, price: pricing.price(plan), selected: selected == plan,
-                                 savings: plan == .annual ? annualSavings : 0,
-                                 trialDays: billing.entitlement.trial_available && plan.isSubscription ? pricing.trial_days : 0) {
-                            selected = plan
+                    VStack(spacing: 10) {
+                        ForEach(BillingPlan.allCases) { plan in
+                            PlanCard(plan: plan, price: pricing.price(plan), selected: selected == plan,
+                                     savings: plan == .annual ? annualSavings : 0,
+                                     trialDays: billing.entitlement.trial_available && plan.isSubscription ? pricing.trial_days : 0) {
+                                selected = plan
+                            }
                         }
                     }
-                }
+                    .padding(.top, 22)
 
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "infinity").font(.title3.weight(.semibold)).foregroundStyle(DeskTheme.accent)
-                        .accessibilityHidden(true)
-                    Text("**Unlimited devices.** One plan covers every iPhone, iPad and Mac you own. Add a device any time from Your plan.")
-                        .font(.subheadline).foregroundStyle(DeskTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DeskTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "info.circle").font(.system(size: 17)).accessibilityHidden(true)
+                        Text("Free plan: \(free.remoteMinutes) minutes of remote control and \(free.emma) Emma messages a day. Your card is saved with Stripe so plans renew on their own. Cancel anytime in Settings.")
+                            .font(.system(size: 13))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(Color(white: 0.8))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(white: 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.top, 14)
 
+                    Button("Already have Desk on another device?") { showLink = true }
+                        .font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                        .frame(minHeight: 44)
+                        .padding(.top, 6)
+                }
+                .padding(.horizontal, 16)
+            }
+
+            VStack(spacing: 6) {
+                Text(fineprint)
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 6)
                 Button {
-                    Task { await billing.startCheckout(selected) }
+                    Task {
+                        if selected == .day { await billing.buyPass() } else { await billing.startCheckout(selected) }
+                    }
                 } label: {
                     HStack(spacing: 8) {
                         if billing.busy { ProgressView().tint(.black) }
-                        Text(continueTitle).font(.headline)
+                        Text(continueTitle).font(.system(size: 17, weight: .semibold))
                     }
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Color.white, in: Capsule())
+                    .foregroundStyle(Color(white: 0.07))
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Color(white: 0.96), in: Capsule())
                 }
                 .disabled(billing.busy)
-                .accessibilityHint("Opens a secure Stripe payment page")
-
-                Text(fineprint)
-                    .font(.footnote).foregroundStyle(DeskTheme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .multilineTextAlignment(.center)
-
-                Button("Already have Desk on another device?") { showLink = true }
-                    .font(.subheadline.weight(.semibold))
+                .accessibilityHint(selected == .day && billing.card.saved ? "Charges your saved card" : "Opens a secure Stripe payment page")
+                Button("Not now") { dismiss() }
+                    .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .padding(20)
+            .padding(.horizontal, 16).padding(.bottom, 10)
         }
-        .background(DeskTheme.background.ignoresSafeArea())
+        .background(Color(white: 0.086).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await billing.refresh() }
+        .onAppear { UserDefaults.standard.set(true, forKey: "paywall.seen") }
         .onChange(of: billing.entitlement.active) { _, active in if active { dismiss() } }
         .sheet(isPresented: $showLink) { RedeemCodeSheet().presentationDetents([.medium, .large]) }
         .sheet(item: $billing.checkoutURL, onDismiss: { Task { await billing.confirmPurchase() } }) { u in
             SafariView(url: u.url).ignoresSafeArea()
         }
+    }
+
+    private var subtitle: String {
+        if let reason { return reason + " Pick a plan to keep going." }
+        let trial = anyTrial > 0 ? " Try it free for \(anyTrial) days." : ""
+        return "Control your Mac and get help from Emma with no daily limits." + trial
     }
 
     private var annualSavings: Int {
@@ -108,12 +132,11 @@ struct PaywallView: View {
         guard let p = pricing.price(selected) else { return "" }
         switch selected {
         case .day:
-            return "One payment of \(BillingMath.money(p.sale_cents)). Unlimited use for 24 hours. Doesn't renew."
+            let card = billing.card.saved ? " to \(billing.card.label)" : ""
+            return "Unlimited for 24 hours. Charged once\(card)."
         default:
-            let first = p.onSale ? "\(BillingMath.money(p.sale_cents)) for the first \(selected.unit), then \(BillingMath.money(p.amount_cents))/\(selected.unit)"
-                : "\(BillingMath.money(p.amount_cents))/\(selected.unit)"
-            let lead = trialDays > 0 ? "Free for \(trialDays) days, then \(first)." : "\(first)."
-            return lead + " Cancel any time in Your plan."
+            let price = "\(BillingMath.money(p.sale_cents)) a \(selected.unit)"
+            return trialDays > 0 ? "\(trialDays) days free, then \(price). Billed by Stripe." : "\(price). Billed by Stripe. Cancel anytime."
         }
     }
 }
@@ -151,43 +174,47 @@ struct PlanCard: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.title2).foregroundStyle(selected ? DeskTheme.accent : DeskTheme.textTertiary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(plan.title).font(.headline)
-                        if plan == .annual {
-                            Text("Most popular").font(.caption.weight(.bold)).foregroundStyle(.black)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Color.white, in: Capsule())
+                        Text(plan.title).font(.system(size: 17, weight: .semibold))
+                        if let badge {
+                            Text(badge.text).font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(badge.fg)
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .background(badge.bg, in: Capsule())
                         }
                     }
-                    if let price {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            if price.onSale {
-                                Text(BillingMath.money(price.amount_cents)).strikethrough()
-                                    .foregroundStyle(DeskTheme.textTertiary)
-                            }
-                            Text("\(BillingMath.money(price.sale_cents)) / \(plan.unit)").foregroundStyle(DeskTheme.textPrimary)
+                    HStack(spacing: 4) {
+                        if let price, price.onSale {
+                            Text(BillingMath.money(price.amount_cents)).strikethrough()
                         }
-                        .font(.body)
-                    }
-                    HStack(spacing: 8) {
+                        Text(priceText)
                         if savings > 0 {
-                            Text("Save \(savings)%").font(.subheadline.weight(.semibold)).foregroundStyle(DeskTheme.success)
+                            Text("·")
+                            Text("Save \(savings)%").foregroundStyle(Color(red: 0.49, green: 0.85, blue: 0.54))
                         }
-                        Text(detail).font(.subheadline).foregroundStyle(DeskTheme.textSecondary)
                     }
+                    .font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
                 }
                 Spacer(minLength: 0)
+                ZStack {
+                    if selected {
+                        Circle().fill(DeskTheme.accent)
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    } else {
+                        Circle().stroke(Color(white: 0.28), lineWidth: 2)
+                    }
+                }
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous)
-                .stroke(selected ? DeskTheme.accent : DeskTheme.hairline, lineWidth: selected ? 2 : 1))
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(selected ? DeskTheme.accent : Color(white: 0.17), lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(DeskTheme.textPrimary)
@@ -195,13 +222,20 @@ struct PlanCard: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var detail: String {
+    private var priceText: String {
+        guard let p = price else { return "" }
         switch plan {
-        case .annual:
-            if let p = price { return "Just \(BillingMath.money(p.sale_cents / 12)) a month" + (trialDays > 0 ? " · \(trialDays) days free" : "") }
-            return ""
-        case .monthly: return trialDays > 0 ? "\(trialDays) days free" : "Cancel any time"
-        case .day: return "Pay once, no subscription"
+        case .annual: return "\(BillingMath.money(p.sale_cents)) a year"
+        case .monthly: return "\(BillingMath.money(p.sale_cents)) a month"
+        case .day: return "\(BillingMath.money(p.sale_cents)) · pay as you go"
+        }
+    }
+
+    private var badge: (text: String, fg: Color, bg: Color)? {
+        switch plan {
+        case .annual: return ("Best value", Color(red: 0.35, green: 0.66, blue: 1), Color(red: 0.04, green: 0.16, blue: 0.32))
+        case .monthly: return trialDays > 0 ? ("\(trialDays) days free", DeskTheme.textSecondary, DeskTheme.panelRaised) : nil
+        case .day: return ("No subscription", Color(white: 0.82), Color(white: 0.17))
         }
     }
 }

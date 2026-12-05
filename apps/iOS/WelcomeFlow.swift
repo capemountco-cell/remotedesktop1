@@ -18,7 +18,7 @@ struct WelcomeFlow: View {
 
     private var steps: [Step] {
         var s: [Step] = [.welcome, .practice, .install, .permissions]
-        if billing.billingEnabled && !billing.canConnect { s.append(.trial) }
+        if billing.billingEnabled && !billing.isUnlimited { s.append(.trial) }
         s.append(.scan)
         return s
     }
@@ -76,7 +76,8 @@ struct WelcomeFlow: View {
                 onPair(mac, code, endpoint)
             }
         }
-        .sheet(isPresented: $showPaywall, onDismiss: { if billing.canConnect { next() } }) { PaywallView() }
+        // The plans show by themselves on this step; closing them ("Not now") carries on with setup.
+        .sheet(isPresented: $showPaywall, onDismiss: { next() }) { PaywallView() }
     }
 
     private func next() { withAnimation { step = min(step + 1, steps.count - 1) } }
@@ -144,11 +145,12 @@ struct WelcomeFlow: View {
             Title(text: "Try everything free for \(billing.pricing.trial_days) days",
                   subtitle: "Unlimited use on all your devices. Cancel any time before it ends and you pay nothing.")
             if let promo = billing.pricing.promo { PromoBanner(promo: promo) }
+            InfoRow(icon: "gift", text: "Or stay on the free plan: \(billing.pricing.allowance.remoteMinutes) minutes of remote control and \(billing.pricing.allowance.emma) Emma messages every day.")
             InfoRow(icon: "infinity", text: "Unlimited devices on one plan: every iPhone, iPad and Mac you own.")
-            InfoRow(icon: "bell", text: "We'll show you how many days are left on the home screen.")
-            BigButton(title: "Start my free trial", prominent: true) { showPaywall = true }
+            BigButton(title: "See plans", prominent: true) { showPaywall = true }
             BigButton(title: "Not now") { next() }
         }
+        .onAppear { if !UserDefaults.standard.bool(forKey: "paywall.seen") { showPaywall = true } }
     }
 
     private var scan: some View {
