@@ -62,18 +62,18 @@
   --color-desk-teal: var(--desk-teal);
   --color-desk-blue: var(--desk-blue);
   --color-desk-ink: var(--desk-ink);
-  --color-d-bg: var(--d-bg);
-  --color-d-ink: var(--d-ink);
-  --color-d-sub: var(--d-sub);
-  --color-d-line: var(--d-line);
-  --color-d-tile: var(--d-tile);
-  --color-d-well: var(--d-well);
-  --color-d-night: var(--d-night);
-  --color-d-night-top: var(--d-night-top);
-  --color-d-night-sub: var(--d-night-sub);
-  --color-d-green: var(--d-green);
-  --color-d-green-ink: var(--d-green-ink);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-g-bg: var(--g-bg);
+  --color-g-alt: var(--g-alt);
+  --color-g-card: var(--g-card);
+  --color-g-raised: var(--g-raised);
+  --color-g-text: var(--g-text);
+  --color-g-sub: var(--g-sub);
+  --color-g-ter: var(--g-ter);
+  --color-g-green: var(--g-green);
+  --color-g-yellow: var(--g-yellow);
+  --color-g-blue: var(--g-blue);
+  --color-g-pink: var(--g-pink);
+  --color-g-purple: var(--g-purple);
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -91,57 +91,58 @@
 }
 
 :root {
-  /* Light, warm page with a near-black hero band. */
-  color-scheme: light;
+  /* Graphite dashboard: the app's dark look. The site is dark-only. */
+  color-scheme: dark;
   --radius: 0.625rem;
-  --d-bg: oklch(0.966 0.005 95.1); /* #F5F4F0 page */
-  --d-ink: oklch(0.2 0 0); /* #161616 text, dark buttons */
-  --d-sub: oklch(0.482 0.006 285.9); /* #5F5F63 secondary text (5.7:1 on page) */
-  --d-line: oklch(0.925 0.006 95.1); /* #E7E6E1 card borders */
-  --d-tile: oklch(0.951 0.007 95.1); /* #F0EFEA icon tiles */
-  --d-well: oklch(0.945 0.004 106.5); /* #EDEDEA screenshot cards */
-  --d-night: oklch(0.175 0.003 286.1); /* #111113 hero band bottom */
-  --d-night-top: oklch(0.222 0.004 286.1); /* #1B1B1D hero band top */
-  --d-night-sub: oklch(0.687 0.008 286.2); /* #9A9AA0 grey on dark */
-  --d-green: oklch(0.782 0.146 154.5); /* #5FD38D dot on dark */
-  --d-green-ink: oklch(0.5 0.12 154.5); /* green text on light */
+  --g-bg: oklch(0.164 0.002 286.2); /* #0E0E0F page */
+  --g-alt: oklch(0.183 0.002 286.2); /* #121213 alt sections, bars */
+  --g-card: oklch(0.206 0.006 285.9); /* #17171A cards */
+  --g-raised: oklch(0.253 0.006 286); /* #222225 raised / selected */
+  --g-text: oklch(0.947 0.003 286.3); /* #EDEDEF primary text */
+  --g-sub: oklch(0.648 0.007 286.2); /* #8E8E93 secondary text */
+  --g-ter: oklch(0.588 0.009 286.1); /* #7C7C82 tertiary text, mono labels */
+  --g-green: oklch(0.782 0.146 154.5); /* #5FD38D */
+  --g-yellow: oklch(0.834 0.141 85.4); /* #F2C14E */
+  --g-blue: oklch(0.722 0.135 256); /* #6AA7F8 */
+  --g-pink: oklch(0.733 0.15 351.2); /* #EE7EB4 */
+  --g-purple: oklch(0.709 0.159 293.5); /* #A78BFA */
   --desk-purple: oklch(0.709 0.159 293.5);
   --desk-orange: oklch(0.834 0.141 85.4);
   --desk-teal: oklch(0.782 0.146 154.5);
   --desk-blue: oklch(0.722 0.135 256);
-  --desk-ink: var(--d-ink);
-  --background: var(--d-bg);
-  --foreground: var(--d-ink);
-  --card: oklch(1 0 0);
-  --card-foreground: var(--d-ink);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--d-ink);
-  --primary: var(--d-ink);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: var(--d-tile);
-  --secondary-foreground: var(--d-ink);
-  --muted: var(--d-tile);
-  --muted-foreground: var(--d-sub);
-  --accent: var(--d-tile);
-  --accent-foreground: var(--d-ink);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(1 0 0);
-  --border: var(--d-line);
-  --input: var(--d-line);
-  --ring: var(--d-sub);
-  --chart-1: var(--desk-blue);
-  --chart-2: var(--desk-teal);
-  --chart-3: var(--desk-orange);
-  --chart-4: var(--desk-purple);
-  --chart-5: oklch(0.733 0.15 351.2);
-  --sidebar: var(--d-bg);
-  --sidebar-foreground: var(--d-ink);
-  --sidebar-primary: var(--d-ink);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: var(--d-tile);
-  --sidebar-accent-foreground: var(--d-ink);
-  --sidebar-border: var(--d-line);
-  --sidebar-ring: var(--d-sub);
+  --desk-ink: oklch(0.947 0.003 286.3);
+  --background: var(--g-bg);
+  --foreground: var(--g-text);
+  --card: var(--g-card);
+  --card-foreground: var(--g-text);
+  --popover: var(--g-card);
+  --popover-foreground: var(--g-text);
+  --primary: var(--g-text);
+  --primary-foreground: var(--g-bg);
+  --secondary: var(--g-raised);
+  --secondary-foreground: var(--g-text);
+  --muted: var(--g-raised);
+  --muted-foreground: var(--g-sub);
+  --accent: var(--g-raised);
+  --accent-foreground: var(--g-text);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: var(--g-text);
+  --border: oklch(1 0 0 / 7%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: oklch(0.648 0.007 286.2);
+  --chart-1: var(--g-blue);
+  --chart-2: var(--g-green);
+  --chart-3: var(--g-yellow);
+  --chart-4: var(--g-purple);
+  --chart-5: var(--g-pink);
+  --sidebar: var(--g-alt);
+  --sidebar-foreground: var(--g-text);
+  --sidebar-primary: var(--g-text);
+  --sidebar-primary-foreground: var(--g-bg);
+  --sidebar-accent: var(--g-raised);
+  --sidebar-accent-foreground: var(--g-text);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.648 0.007 286.2);
 }
 
 .dark {
@@ -187,48 +188,33 @@
 
   html {
     background-color: var(--color-background);
-    color-scheme: light;
-    scroll-behavior: smooth;
+    color-scheme: dark;
   }
 
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
   }
 
   :where(a, button, summary):focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 3px;
+    outline: 2px solid var(--g-text);
+    outline-offset: 2px;
   }
 
   ::selection {
-    background-color: oklch(0.2 0 0 / 14%);
+    background-color: oklch(0.947 0.003 286.3 / 22%);
   }
 }
 
-/* Small glowing status dot. Set its color with a text-* utility. */
+/* Small glowing status dot, as in the app's dashboard. Set its color with text-g-*. */
 .status-dot {
   display: inline-block;
-  height: 8px;
-  width: 8px;
+  height: 9px;
+  width: 9px;
   flex-shrink: 0;
   border-radius: 9999px;
   background-color: currentColor;
-  box-shadow: 0 0 0 3px color-mix(in oklch, currentColor 18%, transparent);
-}
-
-/* Hide scrollbars on horizontal carousels (still scrollable by touch, trackpad and keys). */
-.no-scrollbar {
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
+  box-shadow:
+    0 0 0 3px color-mix(in oklch, currentColor 14%, transparent),
+    0 0 10px color-mix(in oklch, currentColor 60%, transparent);
 }

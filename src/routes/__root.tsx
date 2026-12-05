@@ -81,9 +81,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "light" },
-      // The page opens on a near-black band (sale bar and hero), the rest is warm light.
-      { name: "theme-color", content: "#161616" },
+      { name: "color-scheme", content: "dark" },
+      { name: "theme-color", content: "#0E0E0F" },
       { title: "Desk — Your Mac, in your hands" },
       {
         name: "description",
@@ -103,7 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap",
       },
       {
         rel: "stylesheet",
@@ -121,7 +120,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" style={{ colorScheme: "light", backgroundColor: "#F5F4F0" }}>
+    <html lang="en" style={{ colorScheme: "dark", backgroundColor: "#0E0E0F" }}>
       <head>
         <HeadContent />
       </head>
