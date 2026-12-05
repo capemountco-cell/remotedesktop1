@@ -68,9 +68,9 @@ struct CompactHome: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 30, height: 30)
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 28, height: 28)
                 .accessibilityHidden(true)
-            Text("Desk").font(.system(size: 18, weight: .bold))
+            Text("Desk").font(.system(size: 17, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
             Spacer()
             StatusPill(text: statusText, color: statusColor)
         }
@@ -122,14 +122,16 @@ struct CompactHome: View {
                 openSettings()
             } label: {
                 Label("Settings…", systemImage: "gearshape")
+                    .foregroundStyle(DeskTheme.textSecondary)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
             Spacer()
-            Text(host.addresses.first.map { "This Mac: \($0)" } ?? "No network")
-                .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary)
+            Text(host.addresses.first ?? "no network")
+                .font(DeskType.label).foregroundStyle(DeskTheme.textTertiary)
                 .textSelection(.enabled)
+                .accessibilityLabel(host.addresses.first.map { "This Mac: \($0)" } ?? "No network")
         }
-        .font(.system(size: 12))
     }
 }
 
@@ -142,9 +144,10 @@ private struct HeroIcon: View {
         Image(systemName: symbol)
             .font(.system(size: 24, weight: .semibold))
             .foregroundStyle(tint)
-            .frame(width: 56, height: 56)   // leaves room for the 20pt serif titles in the fixed window
-            .background(tint.opacity(0.14), in: Circle())
-            .overlay(Circle().stroke(tint.opacity(0.35), lineWidth: 1.5))
+            .frame(width: 56, height: 56)   // leaves room for the titles in the fixed window
+            .background(DeskTheme.panelRaised, in: Circle())
+            .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
+            .shadow(color: tint.opacity(0.25), radius: 10)
             .accessibilityHidden(true)
     }
 }
@@ -170,7 +173,7 @@ private struct ProblemHero: View {
         VStack(spacing: 12) {
             Spacer(minLength: 0)
             HeroIcon(symbol: "exclamationmark.triangle.fill", tint: DeskTheme.warning)
-            Text(title).font(.system(size: 20, weight: .semibold, design: .serif)).multilineTextAlignment(.center)
+            DeskHeroTitle(title)
             Text(asked ? "Turn on the switch next to Desk. If Desk isn't listed, click + and choose it in Applications. Then restart Desk." : detail)
                 .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -184,12 +187,12 @@ private struct ProblemHero: View {
                     action?()
                 }
             } label: {
-                Text(buttonTitle).frame(maxWidth: .infinity)
+                Text(buttonTitle)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(DeskMiniButtonStyle(.primary, fullWidth: true, height: 36))
             if permission != nil {
-                Button { MacSetupView.relaunch() } label: { Text("Restart Desk").frame(maxWidth: .infinity) }
-                    .controlSize(.large)
+                Button { MacSetupView.relaunch() } label: { Text("Restart Desk") }
+                    .buttonStyle(DeskMiniButtonStyle(.secondary, fullWidth: true, height: 36))
             }
         }
     }
@@ -207,12 +210,13 @@ private struct ReadyHero: View {
         VStack(spacing: 12) {
             Spacer(minLength: 0)
             HeroIcon(symbol: "checkmark", tint: DeskTheme.success)
-            Text("Ready when you are").font(.system(size: 20, weight: .semibold, design: .serif))
+            DeskHeroTitle("Ready when you are")
             Text("On \(phoneName), open Desk and tap **Connect**. You can close this window; Desk keeps running in the menu bar.")
                 .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button("Pair another iPhone", action: onPairAnother).buttonStyle(.link)
+            Button("Pair another iPhone", action: onPairAnother)
+                .buttonStyle(DeskMiniButtonStyle(.secondary))
         }
     }
 }
@@ -228,14 +232,16 @@ private struct ConnectedHero: View {
             LiveScreenPicture(preview: preview, height: nil, cornerRadius: DeskTheme.radiusSmall)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(host.sessions) { session in
-                    ConnectedDeviceRow(session: session, nameSize: 15)
+                    ConnectedDeviceRow(session: session, nameSize: 15) { session.disconnect() }
                     SharedAppsRow(session: session)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
-            PanelButton(title: host.sessions.count > 1 ? "Disconnect All" : "Disconnect", color: DeskTheme.danger) {
-                host.sessions.forEach { $0.disconnect() }
+            if host.sessions.count > 1 {
+                PanelButton(title: "Disconnect All", role: .destructive) {
+                    host.sessions.forEach { $0.disconnect() }
+                }
             }
         }
         .onAppear { preview.watching = true }
@@ -250,11 +256,11 @@ private struct PairingHero: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("Pair your iPhone").font(.system(size: 20, weight: .semibold, design: .serif))
+            DeskHeroTitle("Pair your iPhone")
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .trailing) {
                     if canCancel {
-                        Button("Done", action: onCancel).buttonStyle(.bordered).controlSize(.small)
+                        Button("Done", action: onCancel).buttonStyle(DeskMiniButtonStyle(.secondary, height: 26))
                     }
                 }
             Text("On your iPhone, open Desk, tap **+** and scan this code.")
@@ -270,10 +276,12 @@ private struct PairingHero: View {
                     .font(.system(size: 12)).foregroundStyle(DeskTheme.warning).multilineTextAlignment(.center)
             } else {
                 HStack(spacing: 18) {
-                    codeColumn("Desk ID", DeskID.format(host.deskID), DeskTheme.textPrimary)
-                    codeColumn("Code", PairCode.format(host.pairCode), DeskTheme.accent)
-                    Button { host.rotateCode() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless).help("New code")
+                    codeColumn("Desk ID", DeskID.format(host.deskID), DeskTheme.textSecondary)
+                    codeColumn("Code", PairCode.format(host.pairCode), DeskTheme.textPrimary)
+                    Button { host.rotateCode() } label: {
+                        Image(systemName: "arrow.clockwise").foregroundStyle(DeskTheme.textSecondary)
+                    }
+                        .buttonStyle(.plain).help("New code")
                         .accessibilityLabel("New pairing code")
                 }
             }
@@ -282,9 +290,8 @@ private struct PairingHero: View {
 
     private func codeColumn(_ label: String, _ value: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
-            Text(label.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.5)
-                .foregroundStyle(DeskTheme.textSecondary)
-            Text(value).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(color)
+            Text(label).font(DeskType.label).foregroundStyle(DeskTheme.textTertiary)
+            Text(value).font(.system(size: 15, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(color)
                 .textSelection(.enabled)
         }
     }
@@ -299,7 +306,7 @@ struct AwakeRow: View {
                 .font(.system(size: 15))
                 .foregroundStyle(host.awakeMode == .off ? DeskTheme.textTertiary : DeskTheme.warning)
                 .frame(width: 28)
-            Text("Keep awake").font(.system(size: 13, weight: .medium))
+            Text("Keep awake").font(.system(size: 13, weight: .medium)).foregroundStyle(DeskTheme.textPrimary)
             Spacer()
             Picker("Keep awake", selection: Binding(get: { host.awakeMode }, set: { host.setAwakeMode($0) })) {
                 ForEach(AwakeMode.allCases) { m in Text(m.shortTitle).tag(m) }
@@ -307,7 +314,8 @@ struct AwakeRow: View {
             .labelsHidden().fixedSize()
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairline))
         .help(host.awakeMode.detail)
     }
 }
@@ -319,12 +327,14 @@ struct StatusPill: View {
     let color: Color
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(text).font(.system(size: 12, weight: .semibold))
+            DeskDot(color, size: 7)
+            Text(text.lowercased()).font(DeskType.label).foregroundStyle(color)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(DeskTheme.panelRaised, in: Capsule())
-        .accessibilityElement(children: .combine)
+        .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 
@@ -358,18 +368,81 @@ struct PermissionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.system(size: 18))
-                .foregroundStyle(granted ? DeskTheme.success : DeskTheme.warning)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+            DeskDot(granted ? DeskTheme.success : DeskTheme.warning, size: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 14)).foregroundStyle(DeskTheme.textPrimary)
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(DeskTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
-            if !granted {
+            Spacer(minLength: 12)
+            if granted {
+                Text("on").font(DeskType.meta).foregroundStyle(DeskTheme.success)
+            } else {
                 Button("Fix…", action: action)
+                    .buttonStyle(DeskMiniButtonStyle(.primary))
                     .help("Removes Desk's old entry and asks your Mac again")
             }
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityValue(granted ? "On" : "Off")
+    }
+}
+
+/// A light title for the small fixed windows: the display look, sized to fit 360pt.
+struct DeskHeroTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text)
+            .font(.system(size: 24, weight: .light))
+            .tracking(-0.4)
+            .foregroundStyle(DeskTheme.textPrimary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A 1pt divider in Desk's hairline color.
+struct DeskHairline: View {
+    var body: some View {
+        Rectangle().fill(DeskTheme.hairline).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// A compact capsule button for the Mac's rows and panels, in the same roles as `DeskButtonStyle`:
+/// primary is light with dark text, secondary raised grey with a light edge, destructive grey with red text.
+struct DeskMiniButtonStyle: ButtonStyle {
+    var role: DeskButtonStyle.Role
+    var fullWidth: Bool
+    var height: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ role: DeskButtonStyle.Role = .secondary, fullWidth: Bool = false, height: CGFloat = 28) {
+        self.role = role
+        self.fullWidth = fullWidth
+        self.height = height
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: height >= 34 ? 14 : 12.5, weight: .semibold))
+            .foregroundStyle(foreground)
+            .lineLimit(1)
+            .padding(.horizontal, height >= 34 ? 16 : 12)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: height)
+            .background(role == .primary ? DeskTheme.textPrimary : DeskTheme.panelRaised, in: Capsule())
+            .overlay(Capsule().strokeBorder(role == .primary ? Color.clear : DeskTheme.hairlineStrong))
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+    }
+
+    private var foreground: Color {
+        switch role {
+        case .primary: return DeskTheme.background
+        case .secondary: return DeskTheme.textPrimary
+        case .destructive: return DeskTheme.danger
         }
     }
 }

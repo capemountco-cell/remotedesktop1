@@ -16,7 +16,7 @@ struct DeskHostApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        // Desk ▸ Settings… (⌘,): a standard Mac Settings window with General, iPhones and Activity tabs.
+        // Desk ▸ Settings… (⌘,): a graphite dashboard with a sidebar of sections and the paired iPhones.
         Settings {
             HostSettingsView()
                 .environmentObject(host)
@@ -24,7 +24,9 @@ struct DeskHostApp: App {
         }
 
         MenuBarExtra {
-            MenuBarPanel().environmentObject(host)
+            MenuBarPanel()
+                .environmentObject(host)
+                .preferredColorScheme(.dark)
         } label: {
             Image(nsImage: MenuBarIcon.image(connected: !host.sessions.isEmpty))
                 .accessibilityLabel(host.sessions.isEmpty ? "Desk" : "Desk, connected")

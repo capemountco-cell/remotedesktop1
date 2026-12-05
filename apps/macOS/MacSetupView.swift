@@ -20,7 +20,7 @@ struct MacSetupView: View {
         VStack(spacing: 16) {
             HStack(spacing: 8) {
                 ForEach(0..<4) { i in
-                    Capsule().fill(i <= step ? DeskTheme.accent : DeskTheme.panelRaised)
+                    Capsule().fill(i <= step ? DeskTheme.textPrimary : DeskTheme.panelRaised)
                         .frame(width: i == step ? 24 : 8, height: 8)
                 }
             }
@@ -42,7 +42,9 @@ struct MacSetupView: View {
 
             Spacer(minLength: 0)
             Button("Skip setup") { onDone() }
-                .buttonStyle(.link)
+                .buttonStyle(.plain)
+                .font(DeskType.meta)
+                .foregroundStyle(DeskTheme.textTertiary)
                 .padding(.bottom, 16)
         }
         .padding(.horizontal, 20)
@@ -53,14 +55,13 @@ struct MacSetupView: View {
 
     private var phone: some View {
         VStack(spacing: 12) {
-            Text("First, put Desk on your iPhone").font(.system(.title, design: .serif)).multilineTextAlignment(.center)
+            DeskHeroTitle("First, put Desk on your iPhone")
             Text("This Mac installs it for you.")
                 .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             PhoneInstallPanel(onFinished: { phoneStepDone = true })
-                .padding(14)
-                .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+                .deskCard(padding: 14)
             Button("Desk is already on my iPhone") { phoneStepDone = true }
-                .buttonStyle(.link)
+                .buttonStyle(DeskMiniButtonStyle(.secondary))
         }
     }
 
@@ -75,7 +76,8 @@ struct MacSetupView: View {
                 VStack(spacing: 8) {
                     Text("Switched it on but still here? Your Mac needs Desk to restart once. If Desk isn't in the list, click + and choose Desk in Applications.")
                         .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
-                    Button("Restart Desk") { Self.relaunch() }.controlSize(.large)
+                    Button("Restart Desk") { Self.relaunch() }
+                        .buttonStyle(DeskMiniButtonStyle(.secondary, fullWidth: true, height: 36))
                 }
             }
         }
@@ -91,8 +93,7 @@ struct MacSetupView: View {
 
     private var scan: some View {
         VStack(spacing: 14) {
-            Text("All set! Scan this with your iPhone")
-                .font(.system(.title, design: .serif)).multilineTextAlignment(.center)
+            DeskHeroTitle("All set! Scan this with your iPhone")
             Text("On your iPhone, open Desk, tap **+** and scan this code.")
                 .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             QRCodeView(text: host.pairingPayload.url.absoluteString)
@@ -100,11 +101,21 @@ struct MacSetupView: View {
                 .padding(16)   // about 8% of the code's size
                 .background(Color.white, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
                 .accessibilityLabel("Pairing code picture")
-            Text("Desk ID \(DeskID.format(host.deskID)) · code \(PairCode.format(host.pairCode))")
-                .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                .foregroundStyle(DeskTheme.textSecondary)
+            HStack(spacing: 18) {
+                codeColumn("Desk ID", DeskID.format(host.deskID), DeskTheme.textSecondary)
+                codeColumn("Code", PairCode.format(host.pairCode), DeskTheme.textPrimary)
+            }
         }
         .onChange(of: host.trusted.count) { _, n in if n > 0 { onDone() } }
+    }
+
+    private func codeColumn(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(DeskType.label).foregroundStyle(DeskTheme.textTertiary)
+            Text(value).font(.system(size: 15, weight: .medium, design: .monospaced)).tracking(1)
+                .foregroundStyle(color).textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
@@ -129,19 +140,21 @@ private struct SetupStep<Footer: View>: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: icon).font(.system(size: 40)).foregroundStyle(DeskTheme.accent)
+            Image(systemName: icon).font(.system(size: 30, weight: .light)).foregroundStyle(DeskTheme.textPrimary)
+                .frame(width: 72, height: 72)
+                .background(DeskTheme.panelRaised, in: Circle())
+                .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
                 .accessibilityHidden(true)
-            Text(title).font(.system(.title, design: .serif)).multilineTextAlignment(.center)
+            DeskHeroTitle(title)
             Text(detail).font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: action) {
-                Text(button).font(.headline).frame(maxWidth: .infinity, minHeight: 32)
+                Text(button)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.extraLarge)
+            .buttonStyle(.desk(.primary))
             footer()
-            Label("This page moves on by itself once it's on.", systemImage: "checkmark.circle")
-                .font(.callout).foregroundStyle(DeskTheme.textTertiary)
+            Text("This page moves on by itself once it's on.")
+                .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                 .multilineTextAlignment(.center)
         }
     }

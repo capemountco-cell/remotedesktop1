@@ -20,9 +20,9 @@ struct PhoneInstallPanel: View {
                 Button {
                     installer.dismissResult(); onFinished?()
                 } label: {
-                    Text("I've trusted it").font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+                    Text("I've trusted it")
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.desk(.primary))
                 .keyboardShortcut(.defaultAction)
             default:
                 if case .failed(let message) = installer.phase {
@@ -36,14 +36,12 @@ struct PhoneInstallPanel: View {
                     installer.install()
                 } label: {
                     Text(installer.hasInstalled ? "Install Desk again" : "Put Desk on my iPhone")
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.extraLarge)
+                .buttonStyle(.desk(.primary))
                 .disabled(!canInstall)
                 .keyboardShortcut(.defaultAction)
                 Text("Your Apple ID goes only to Apple, to sign Desk for your iPhone. It's saved in this Mac's Keychain so Desk can renew itself each week.")
-                    .font(.callout).foregroundStyle(DeskTheme.textTertiary)
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -60,7 +58,7 @@ struct PhoneInstallPanel: View {
 
     private var signIn: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Your Apple ID").font(.headline)
+            DeskSectionLabel("Your Apple ID")
             TextField("Apple ID email", text: $email).textContentType(.username)
             SecureField("Apple ID password", text: $password).textContentType(.password)
             Text("Any Apple ID works, including a free one.").font(.callout).foregroundStyle(DeskTheme.textSecondary)
@@ -72,29 +70,31 @@ struct PhoneInstallPanel: View {
     private var account: some View {
         HStack(spacing: 10) {
             Text(installer.appleID.first.map { String($0).uppercased() } ?? "?")
-                .font(.headline).foregroundStyle(.white)
-                .frame(width: 30, height: 30).background(DeskTheme.accent, in: Circle())
+                .font(.headline).foregroundStyle(DeskTheme.textPrimary)
+                .frame(width: 30, height: 30).background(DeskTheme.panelRaised, in: Circle())
+                .overlay(Circle().strokeBorder(DeskTheme.hairlineStrong))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Signed in").font(.caption).foregroundStyle(DeskTheme.textTertiary)
+                Text("signed in").font(DeskType.label).foregroundStyle(DeskTheme.textTertiary)
                 Text(installer.appleID).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
-            Button("Use another Apple ID") { installer.signOut(); password = "" }.buttonStyle(.link)
+            Button("Use another Apple ID") { installer.signOut(); password = "" }
+                .buttonStyle(DeskMiniButtonStyle(.secondary, height: 26))
         }
     }
 
     private var deviceRow: some View {
         HStack(spacing: 10) {
             if let d = installer.devices.first {
-                Image(systemName: "iphone").font(.title2).foregroundStyle(DeskTheme.success)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(d.name).font(.body.weight(.semibold))
-                    Text(d.usb ? "Connected by cable" : "Found on Wi-Fi").font(.callout).foregroundStyle(DeskTheme.textSecondary)
+                DeskDot(DeskTheme.success)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d.name).font(.body.weight(.medium))
+                    Text(d.usb ? "connected by cable" : "found on Wi-Fi").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                 }
             } else {
-                Image(systemName: "cable.connector").font(.title2).foregroundStyle(DeskTheme.warning)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Plug in your iPhone").font(.body.weight(.semibold))
+                DeskDot(DeskTheme.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Plug in your iPhone").font(.body.weight(.medium))
                     Text("Use a cable, unlock the iPhone, and tap Trust if it asks.")
                         .font(.callout).foregroundStyle(DeskTheme.textSecondary)
                 }
@@ -102,7 +102,8 @@ struct PhoneInstallPanel: View {
             Spacer()
         }
         .padding(12)
-        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairline))
         .accessibilityElement(children: .combine)
     }
 
@@ -110,12 +111,12 @@ struct PhoneInstallPanel: View {
         VStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
             Text(installer.automatic ? "Keeping Desk on your iPhone up to date" : "Putting Desk on your iPhone")
-                .font(.title3.weight(.semibold))
-            Text(installer.status).font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
-            if let p = installer.progress { ProgressView(value: p).tint(DeskTheme.accent) }
-            else { ProgressView().progressViewStyle(.linear).tint(DeskTheme.accent) }
-            Text("Keep your iPhone connected and unlocked.").font(.callout).foregroundStyle(DeskTheme.textTertiary)
-            Button("Cancel") { installer.cancel() }.buttonStyle(.link)
+                .font(.system(size: 20, weight: .light)).multilineTextAlignment(.center)
+            Text(installer.status).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
+            if let p = installer.progress { ProgressView(value: p).tint(DeskTheme.textPrimary) }
+            else { ProgressView().progressViewStyle(.linear).tint(DeskTheme.textPrimary) }
+            Text("Keep your iPhone connected and unlocked.").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+            Button("Cancel") { installer.cancel() }.buttonStyle(DeskMiniButtonStyle(.secondary))
         }
         .frame(maxWidth: .infinity)
     }
@@ -133,17 +134,17 @@ struct TrustSteps: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(DeskTheme.success)
-                    .accessibilityHidden(true)
-                Text("Desk is on your iPhone").font(.headline)
+                DeskDot(DeskTheme.success)
+                Text("Desk is on your iPhone").font(.system(size: 15, weight: .medium))
             }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(steps.indices, id: \.self) { i in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("\(i + 1)")
-                            .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(DeskTheme.background)
                             .frame(width: 20, height: 20)
-                            .background(DeskTheme.accent, in: Circle())
+                            .background(DeskTheme.textPrimary, in: Circle())
                             .accessibilityHidden(true)
                         Text(steps[i])
                             .font(.system(size: 13))
@@ -154,10 +155,10 @@ struct TrustSteps: View {
                 }
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DeskTheme.success.opacity(0.10), in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous).strokeBorder(DeskTheme.success.opacity(0.35)))
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
     }
 }
 
@@ -170,20 +171,20 @@ struct PhoneNotice: View {
     var body: some View {
         let tone = good ? DeskTheme.success : DeskTheme.danger
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").font(.title3).foregroundStyle(tone)
+            DeskDot(tone, size: 8).padding(.top, 5)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: 14, weight: .medium))
+                Text(detail).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if let onDismiss {
-                Button(action: onDismiss) { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                Button(action: onDismiss) { Image(systemName: "xmark").foregroundStyle(DeskTheme.textSecondary) }.buttonStyle(.plain)
                     .accessibilityLabel("Dismiss")
             }
         }
         .padding(12)
-        .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous).strokeBorder(tone.opacity(0.35)))
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tone.opacity(0.35)))
     }
 }
 
@@ -195,12 +196,12 @@ struct PhoneAppCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "iphone.gen3").font(.system(size: 17))
-                    .foregroundStyle(DeskTheme.accent).frame(width: 28)
+                Image(systemName: "iphone.gen3").font(.system(size: 15))
+                    .foregroundStyle(DeskTheme.textSecondary).frame(width: 28)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(subtitleColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(DeskTheme.textPrimary).lineLimit(1)
+                    Text(subtitle).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(subtitleColor)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -211,22 +212,32 @@ struct PhoneAppCard: View {
                         if installer.hasInstalled && installer.hasPassword && installer.knownDeviceReachable { installer.install() }
                         else { showInstall = true }
                     }
+                    .buttonStyle(DeskMiniButtonStyle(installer.hasInstalled && !installer.updateAvailable ? DeskButtonStyle.Role.secondary : DeskButtonStyle.Role.primary))
                 }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairline))
         .sheet(isPresented: $showInstall) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Put Desk on your iPhone").font(.title2.weight(.bold))
+                Text("Put Desk on your iPhone").font(.system(size: 24, weight: .light)).tracking(-0.4)
+                    .accessibilityAddTraits(.isHeader)
                 PhoneInstallPanel(onFinished: { showInstall = false })
                 // After installing, "I've trusted it" is the one way out.
                 if installer.phase != .done {
-                    HStack { Spacer(); Button("Close") { showInstall = false }.keyboardShortcut(.cancelAction) }
+                    HStack {
+                        Spacer()
+                        Button("Close") { showInstall = false }
+                            .buttonStyle(DeskMiniButtonStyle(.secondary))
+                            .keyboardShortcut(.cancelAction)
+                    }
                 }
             }
             .padding(20)
             .frame(width: 340)
+            .background(DeskTheme.background)
+            .foregroundStyle(DeskTheme.textPrimary)
             .preferredColorScheme(.dark)
             .phoneCodeSheet()
         }
@@ -268,7 +279,8 @@ struct PhoneCodeSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Enter the code from Apple").font(.title2.weight(.bold))
+            Text("Enter the code from Apple").font(.system(size: 24, weight: .light)).tracking(-0.4)
+                .accessibilityAddTraits(.isHeader)
             if case .needsCode(let to) = installer.phase {
                 Text("Apple sent a 6-digit code to \(to). Desk needs it to sign the iPhone app with your Apple ID.")
                     .font(.body).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
@@ -278,16 +290,21 @@ struct PhoneCodeSheet: View {
                 .font(.system(.title2, design: .monospaced, weight: .semibold))
                 .onSubmit(submit)
             HStack {
-                Button("Send again") { installer.resendCode() }.buttonStyle(.link)
+                Button("Send again") { installer.resendCode() }
+                    .buttonStyle(.plain).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
                 Spacer()
                 Button("Cancel") { installer.cancel() }
+                    .buttonStyle(DeskMiniButtonStyle(.secondary))
                 Button("Continue", action: submit)
+                    .buttonStyle(DeskMiniButtonStyle(.primary))
                     .keyboardShortcut(.defaultAction)
                     .disabled(code.filter(\.isNumber).count != 6)
             }
         }
         .padding(20)
         .frame(width: 340)
+        .background(DeskTheme.background)
+        .foregroundStyle(DeskTheme.textPrimary)
         .preferredColorScheme(.dark)
     }
 
