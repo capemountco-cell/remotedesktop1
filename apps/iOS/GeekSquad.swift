@@ -367,7 +367,7 @@ struct GeekSquadView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 6) {
-                EmmaPhoto(height: 230).padding(.bottom, 8)
+                EmmaPhoto(height: 220).padding(.bottom, 8)
                 Text("Hi, I’m \(EmmaAvatar.name)").font(.system(size: 22, weight: .semibold))
                 Text("Meet your personal Mac expert. From everyday hiccups to unexpected issues, she’ll find out what’s wrong and only make changes with your permission.")
                     .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
@@ -550,15 +550,16 @@ struct EmmaPortrait: View {
     }
 }
 
-/// Emma's whole photo, uncropped, for the welcome screen.
+/// Emma's whole photo in an oval, for the welcome screen.
 struct EmmaPhoto: View {
     var height: CGFloat
     var body: some View {
+        // The whole photo, head and upper body, in an oval.
         Image("Emma")
             .resizable()
-            .aspectRatio(819.0 / 954.0, contentMode: .fit)
-            .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .scaledToFill()
+            .frame(width: height * 0.86, height: height)
+            .clipShape(Ellipse())
             .accessibilityHidden(true)
     }
 }
