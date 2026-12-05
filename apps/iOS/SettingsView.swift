@@ -50,12 +50,8 @@ struct SessionSettingsView: View {
                         onDisconnect()
                     } label: {
                         Text("Disconnect")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(DeskTheme.danger)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desk(.destructive))
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

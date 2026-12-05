@@ -76,16 +76,11 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if showsPlanButton {
                     Button { showPlan = true } label: {
-                        Group {
-                            if billing.isUnlimited {
-                                PlanRing(fraction: BillingMath.remainingFraction(kind: billing.entitlement.kind, endsAt: billing.entitlement.endsDate),
-                                         label: ringLabel, size: 34, color: DeskTheme.accent)
-                            } else {
-                                UsageRing(percent: billing.todayUsage.percentUsed, size: 34)
-                            }
-                        }
-                        .frame(width: 44, height: 44)
+                        UsagePill(summary: usageSummary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Usage")
                     .accessibilityValue(planAccessibilityValue)
                     }
@@ -158,7 +153,11 @@ struct HomeView: View {
             Button("Cancel", role: .cancel) { renaming = nil }
         }
         .fullScreenCover(item: $session) { s in
-            SessionView(session: s) { session = nil; snapshotVersion += 1 }
+            SessionView(session: s) { note in
+                session = nil
+                snapshotVersion += 1
+                if let note { toast = note }
+            }
         }
         .onOpenURL { url in
             if url.scheme == "desk" && url.host == "checkout" {
@@ -176,12 +175,9 @@ struct HomeView: View {
     /// While Desk is free there's no plan to show, so the ring would only be a puzzle.
     private var showsPlanButton: Bool { billing.billingEnabled }
 
-    private var ringLabel: String {
-        let e = billing.entitlement
-        guard billing.canConnect else { return "!" }
-        guard e.kind != "free", let end = e.endsDate else { return "∞" }
-        let secs = end.timeIntervalSinceNow
-        return secs >= 86_400 ? "\(Int(secs / 86_400))" : "\(max(1, Int(secs / 3_600)))h"
+    private var usageSummary: BillingMath.UsageSummary {
+        BillingMath.usageSummary(entitlement: billing.entitlement, usage: billing.todayUsage,
+                                 unlimited: billing.isUnlimited, canConnect: billing.canConnect)
     }
 
     private var planAccessibilityValue: String {
@@ -234,6 +230,7 @@ struct MacCard: View {
     let onForget: () -> Void
 
     @State private var snapshot: UIImage?
+    @State private var confirmForget = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -243,7 +240,7 @@ struct MacCard: View {
                         .frame(maxWidth: .infinity).frame(height: 170)
                         .clipped()
                         .overlay(alignment: .bottomLeading) {
-                            Text("Last time").font(.caption2.weight(.semibold))
+                            Text("Last time").font(.system(size: 12, weight: .semibold))
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(.ultraThinMaterial, in: Capsule()).padding(8)
                         }
@@ -266,9 +263,7 @@ struct MacCard: View {
                 }
                 Spacer()
                 Menu {
-                    Button { onWake() } label: { Label("Wake Mac", systemImage: "power") }
-                    Button { onRename() } label: { Label("Rename", systemImage: "pencil") }
-                    Button(role: .destructive) { onForget() } label: { Label("Forget this Mac", systemImage: "trash") }
+                    actions
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
                         .frame(width: 44, height: 44)
@@ -276,21 +271,59 @@ struct MacCard: View {
                 }
                 .accessibilityLabel("More for \(mac.name)")
             }
-            Button(action: onConnect) {
-                Text("Connect").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
+            Button("Connect", action: onConnect)
+                .buttonStyle(.desk(.primary))
         }
         .deskCard()
+        .contextMenu { actions }
+        .confirmationDialog("Forget \u{201C}\(mac.name)\u{201D}?", isPresented: $confirmForget, titleVisibility: .visible) {
+            Button("Forget Mac", role: .destructive) { onForget() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You'll need the pairing code from the Mac to add it again.")
+        }
         .onAppear { snapshot = MacSnapshot.image(for: mac.id) }
         .onChange(of: snapshotVersion) { _, _ in snapshot = MacSnapshot.image(for: mac.id) }
+    }
+
+    /// The same three actions in the "…" menu and the long-press menu. Forgetting always asks first.
+    @ViewBuilder private var actions: some View {
+        Button { onWake() } label: { Label("Wake Mac", systemImage: "power") }
+        Button { onRename() } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { confirmForget = true } label: { Label("Forget this Mac", systemImage: "trash") }
     }
 
     private var statusText: String {
         if nearby { return "On this Wi-Fi" }
         if let d = mac.lastConnected { return "Last used \(d.formatted(.relative(presentation: .named)))" }
         return "Paired"
+    }
+}
+
+/// Home's usage in words: a small ring and "12 min left", "Trial · 3 days", "Pass · 5h", "Unlimited" or "Out of time".
+struct UsagePill: View {
+    let summary: BillingMath.UsageSummary
+
+    private var tint: Color { summary.isOut ? DeskTheme.danger : DeskTheme.accent }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.18), lineWidth: 2.5)
+                Circle().trim(from: 0, to: max(0.02, min(1, summary.fraction)))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 14, height: 14)
+            Text(summary.text)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundStyle(summary.isOut ? DeskTheme.danger : DeskTheme.textPrimary)
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(summary.isOut ? DeskTheme.danger.opacity(0.18) : DeskTheme.panel, in: Capsule())
     }
 }
 
@@ -311,12 +344,9 @@ struct OnboardingCards: View {
                  detail: "Scan the QR code on your Mac, or enter its Desk ID and pairing code.")
             Step(icon: "globe", color: Color(red: 0.12, green: 0.54, blue: 0.54), title: "Take it anywhere",
                  detail: "Add Tailscale to both devices to reach your Mac away from home.")
-            Button(action: onAdd) {
-                Text("Start setup").font(.headline).foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.white, in: Capsule())
-            }
-            .padding(.top, 6)
+            Button("Start setup", action: onAdd)
+                .buttonStyle(.desk(.primary))
+                .padding(.top, 6)
         }
     }
 
@@ -360,14 +390,9 @@ struct PairCodeSheet: View {
                 .focused($focused)
                 .frame(minHeight: 60)
                 .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Button {
-                onCode(code.filter(\.isNumber))
-            } label: {
-                Text("Pair").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(isValid ? DeskTheme.accent : DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .disabled(!isValid)
+            Button("Pair") { onCode(code.filter(\.isNumber)) }
+                .buttonStyle(.desk(.primary))
+                .disabled(!isValid)
             Spacer()
         }
         .padding(.horizontal, 24)

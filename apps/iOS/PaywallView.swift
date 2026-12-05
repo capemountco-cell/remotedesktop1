@@ -7,7 +7,14 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: BillingPlan = .annual
     @State private var showLink = false
+    @State private var didPreselect = false
     var reason: String? = nil
+    /// Why the paywall is up. `freeTimeUpInSession`: the free minutes ran out during a session, which ends if this closes.
+    var context: Context = .standard
+
+    enum Context { case standard, freeTimeUpInSession }
+
+    private var endsSession: Bool { context == .freeTimeUpInSession }
 
     private var pricing: Pricing { billing.pricing }
     private var free: FreeAllowance { pricing.allowance }
@@ -30,7 +37,7 @@ struct PaywallView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    Text(reason == nil ? "Unlimited Desk" : "Need more usage?")
+                    Text(title)
                         .font(.system(size: 32, weight: .medium, design: .serif))
                         .multilineTextAlignment(.center)
                         .padding(.top, 14)
@@ -94,8 +101,9 @@ struct PaywallView: View {
                 }
                 .disabled(billing.busy)
                 .accessibilityHint(selected == .day && billing.card.saved ? "Charges your saved card" : "Opens a secure Stripe payment page")
-                Button("Not now") { dismiss() }
-                    .font(.system(size: 15)).foregroundStyle(DeskTheme.textSecondary)
+                Button(endsSession ? "End session" : "Not now") { dismiss() }
+                    .font(.system(size: 15, weight: endsSession ? Font.Weight.semibold : Font.Weight.regular))
+                    .foregroundStyle(endsSession ? DeskTheme.danger : DeskTheme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
@@ -103,7 +111,14 @@ struct PaywallView: View {
         .background(Color(white: 0.086).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await billing.refresh() }
-        .onAppear { UserDefaults.standard.set(true, forKey: "paywall.seen") }
+        .onAppear {
+            UserDefaults.standard.set(true, forKey: "paywall.seen")
+            // Out of free time mid-session: the quickest way to keep going is the 24-hour pass.
+            if endsSession && !didPreselect {
+                didPreselect = true
+                selected = .day
+            }
+        }
         .onChange(of: billing.entitlement.active) { _, active in if active { dismiss() } }
         .sheet(isPresented: $showLink) { RedeemCodeSheet().presentationDetents([.medium, .large]) }
         .sheet(item: $billing.checkoutURL, onDismiss: { Task { await billing.confirmPurchase() } }) { u in
@@ -111,7 +126,16 @@ struct PaywallView: View {
         }
     }
 
+    private var title: String {
+        if endsSession { return "Today's free time is up" }
+        return reason == nil ? "Unlimited Desk" : "Need more usage?"
+    }
+
     private var subtitle: String {
+        if endsSession {
+            let u = billing.todayUsage
+            return "Your \(u.remote_limit) free minutes come back at \(u.resetClockText). Keep going now with a 24-hour pass or a plan."
+        }
         if let reason { return reason + " Pick a plan to keep going." }
         let trial = anyTrial > 0 ? " Try it free for \(anyTrial) days." : ""
         return "Control your Mac and get help from Emma with no daily limits." + trial

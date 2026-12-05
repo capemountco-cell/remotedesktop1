@@ -4,13 +4,13 @@ import SwiftUI
 /// Landscape: the screen fills the phone with a floating bar; tap the screen to click.
 struct SessionView: View {
     @ObservedObject var session: SessionController
-    let onClose: () -> Void
+    /// Called when the session screen closes, with a note for Home to show (e.g. why the session ended), if any.
+    let onClose: (_ note: String?) -> Void
 
     enum Panel { case trackpad, keyboard, voice }
     @State private var panel: Panel = .trackpad
     @State private var showSettings = false
     @State private var showGeek = false
-    @State private var showDisplays = false
     @StateObject private var voice = VoiceTyper()
     @ObservedObject private var billing = BillingStore.shared
     @State private var showLimit = false
@@ -75,24 +75,13 @@ struct SessionView: View {
         }
         .sheet(isPresented: $showLimit, onDismiss: {
             // Closed without a plan or pass: the free minutes are gone, so the session ends.
-            if !billing.canConnect { close() }
+            if !billing.canConnect {
+                end(note: "Session ended. Free time resets at \(billing.todayUsage.resetClockText).")
+            }
         }) {
-            PaywallView(reason: "You've used today's \(billing.todayUsage.remote_limit) free minutes of remote control.")
+            PaywallView(context: .freeTimeUpInSession)
         }
         .task(id: session.isConnected) { await countFreeMinutes() }
-        .confirmationDialog("Display", isPresented: $showDisplays, titleVisibility: .visible) {
-            ForEach(session.displays) { d in
-                Button("\(d.name) · \(d.width)×\(d.height)\(d.id == session.activeDisplay ? " ✓" : "")") {
-                    session.send(.selectDisplay(id: d.id))
-                }
-            }
-            Button(UserDefaults.standard.bool(forKey: Prefs.phoneDisplay) ? "Remove iPhone display" : "Add iPhone-sized display") {
-                let on = !UserDefaults.standard.bool(forKey: Prefs.phoneDisplay)
-                UserDefaults.standard.set(on, forKey: Prefs.phoneDisplay)
-                session.setPhoneDisplay(on)
-            }
-            Button(fillScreen ? "Fit screen" : "Fill screen") { fillScreen.toggle() }
-        }
     }
 
     /// Free plan: one minute is counted on the server for each minute connected.
@@ -111,9 +100,12 @@ struct SessionView: View {
         }
     }
 
-    private func close() {
+    private func close() { end(note: nil) }
+
+    /// Closes the session and tells Home, with an optional note for its toast.
+    private func end(note: String?) {
         session.disconnect()
-        onClose()
+        onClose(note)
     }
 
     // MARK: Layouts
@@ -137,7 +129,7 @@ struct SessionView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.horizontal, 6)
                 .padding(.top, 2)
-            AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
+            AppDock(session: session)
             ShortcutKeys(session: session, panel: $panel, onGeek: { showGeek = true })
             Group {
                 if panel == .keyboard {
@@ -192,7 +184,8 @@ struct SessionView: View {
                             .background(DeskTheme.panel, in: Capsule())
                     }
                     .foregroundStyle(DeskTheme.textPrimary)
-                    AppDock(session: session, onSettings: { showSettings = true }, onDisplays: { showDisplays = true })
+                    ToolbarIcon(symbol: "ellipsis", label: "Session settings") { showSettings = true }
+                    AppDock(session: session)
                     ToolbarIcon(symbol: "hand.point.up.left", label: "Trackpad", active: showLandscapeTrackpad) {
                         showLandscapeTrackpad.toggle()
                     }
@@ -209,9 +202,18 @@ struct SessionView: View {
                 .padding(.bottom, 6)
                 .padding(.horizontal, 30)
             }
-            ConnectionBadge(session: session)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(10)
+            // The connection badge is also the way to the Mac's displays, as the pill is in portrait.
+            Menu {
+                DisplayMenuItems(session: session)
+            } label: {
+                ConnectionBadge(session: session)
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("Shows the Mac's displays")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(4)
         }
     }
 }
@@ -231,19 +233,28 @@ struct SessionTopBar: View {
                     .background(DeskTheme.panel, in: Capsule())
             }
             Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                Image(systemName: wifiSymbol).font(.system(.subheadline, weight: .semibold))
-                    .foregroundStyle(dotColor)
-                    .contentTransition(.symbolEffect(.replace))
-                if let ms = session.latencyMs {
-                    Text("\(ms) ms").font(.caption).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+            // Connection pill, which is also the menu for the Mac's displays, the iPhone-sized display and Fill / Fit.
+            Menu {
+                DisplayMenuItems(session: session)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: wifiSymbol).font(.system(.subheadline, weight: .semibold))
+                        .foregroundStyle(dotColor)
+                        .contentTransition(.symbolEffect(.replace))
+                    if let ms = session.latencyMs {
+                        Text("\(ms) ms").font(.caption).foregroundStyle(DeskTheme.textSecondary).monospacedDigit()
+                    }
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(DeskTheme.textSecondary)
                 }
+                .padding(.horizontal, 12).frame(height: 32)
+                .background(DeskTheme.panel, in: Capsule())
+                .frame(minHeight: DeskTheme.minTouch)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12).frame(height: 32)
-            .background(DeskTheme.panel, in: Capsule())
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Connected to \(session.mac.name)")
             .accessibilityValue(session.latencyMs.map { "\($0) milliseconds" } ?? "Measuring")
+            .accessibilityHint("Shows the Mac's displays")
             Spacer(minLength: 4)
             Button {
                 phoneDisplay.toggle()
@@ -281,6 +292,38 @@ struct SessionTopBar: View {
     }
 }
 
+/// The Mac's displays (the current one checked), the iPhone-sized display switch, and Fill / Fit.
+/// Shown from the connection pill (portrait) and the connection badge (landscape).
+struct DisplayMenuItems: View {
+    @ObservedObject var session: SessionController
+    @AppStorage(Prefs.phoneDisplay) private var phoneDisplay = false
+    @AppStorage(Prefs.fillScreen) private var fillScreen = false
+
+    var body: some View {
+        if !session.displays.isEmpty {
+            Picker("Mac display", selection: Binding(get: { session.activeDisplay },
+                                                     set: { session.send(.selectDisplay(id: $0)) })) {
+                ForEach(session.displays) { d in
+                    Text("\(d.name) · \(d.width)×\(d.height)").tag(d.id)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+        Section {
+            Toggle(isOn: Binding(get: { phoneDisplay }, set: { on in
+                phoneDisplay = on
+                session.setPhoneDisplay(on)
+                session.show(on ? "Mac screen fitted to your iPhone" : "Back to the Mac's own screen")
+            })) {
+                Label("Fit Mac screen to iPhone", systemImage: "iphone")
+            }
+            Button { fillScreen.toggle() } label: {
+                Label(fillScreen ? "Fit screen" : "Fill screen", systemImage: "aspectratio")
+            }
+        }
+    }
+}
+
 struct TrackpadWell: View {
     let session: SessionController
     /// Sessions started so far; the how-to text only shows for the first few.
@@ -293,14 +336,14 @@ struct TrackpadWell: View {
                 .fill(DeskTheme.trackpad)
                 .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous).stroke(DeskTheme.hairline))
             if sessionsSeen <= 3 {
-                VStack(spacing: 8) {
-                    Image(systemName: "hand.point.up.left").font(.system(size: 22))
-                    Text("Slide to move · tap to click\ntwo fingers to scroll or right-click · hold to drag")
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 10) {
+                    hintLine("hand.point.up.left", "Slide to move · tap to click")
+                    hintLine("hand.draw", "Two fingers: scroll or right-click")
+                    hintLine("hand.tap", "Hold to drag")
                 }
-                .foregroundStyle(DeskTheme.textTertiary)
-                .padding(30)
+                .font(.system(size: 15))
+                .foregroundStyle(DeskTheme.textSecondary)
+                .padding(24)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
@@ -310,6 +353,13 @@ struct TrackpadWell: View {
             guard !counted else { return }
             counted = true
             sessionsSeen += 1
+        }
+    }
+
+    private func hintLine(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 22)
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -339,19 +389,16 @@ struct ConnectionBadge: View {
     }
 }
 
-/// The Mac apps in use (newest on the left; the Mac sends changes as they happen), after Settings and Displays.
+/// The Mac apps in use (newest on the left; the Mac sends changes as they happen).
+/// Settings live behind the top bar's "…", displays behind the connection pill.
 struct AppDock: View {
     @ObservedObject var session: SessionController
-    let onSettings: () -> Void
-    let onDisplays: () -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
-                    ToolbarIcon(symbol: "gearshape.fill", label: "Settings", action: onSettings)
-                        .id("dock-start")
-                    ToolbarIcon(symbol: "display", label: "Displays", action: onDisplays)
+                    Color.clear.frame(width: 0, height: 1).id("dock-start")
                     ForEach(session.apps.prefix(16)) { app in
                         Button { session.send(.launchApp(bundleID: app.bundleID)) } label: {
                             VStack(spacing: 4) {
@@ -388,23 +435,40 @@ struct AppDock: View {
     }
 }
 
-/// esc, return, copy, paste, undo, switch apps, Spotlight, clipboard, voice typing, keyboard, Emma.
+/// Shortcut keys that scroll (esc, return, copy, paste, undo, switch apps, Spotlight), a hairline,
+/// then voice typing, keyboard and Emma, which stay put. Send clipboard lives in session settings.
 struct ShortcutKeys: View {
     @ObservedObject var session: SessionController
     @Binding var panel: SessionView.Panel
     let onGeek: () -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    KeyCap(text: "esc", label: "Escape") { session.keyTap(MacKey.escape) }
+                    KeyCap(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
+                    KeyCap(text: "⌘C", label: "Copy") { session.keyTap(MacKey.c, [.command]) }
+                    KeyCap(text: "⌘V", label: "Paste") { session.keyTap(MacKey.v, [.command]) }
+                    KeyCap(text: "⌘Z", label: "Undo") { session.keyTap(MacKey.z, [.command]) }
+                    KeyCap(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
+                    KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 16)
+            }
+            // Fade the right edge so it's clear the row scrolls under the pinned keys.
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 16)
+                }
+            }
+            Rectangle().fill(DeskTheme.hairline).frame(width: 1, height: 28)
+                .padding(.horizontal, 6)
+                .accessibilityHidden(true)
             HStack(spacing: 6) {
-                KeyCap(text: "esc", label: "Escape") { session.keyTap(MacKey.escape) }
-                KeyCap(symbol: "return", label: "Return") { session.keyTap(MacKey.returnKey) }
-                KeyCap(text: "⌘C", label: "Copy") { session.keyTap(MacKey.c, [.command]) }
-                KeyCap(text: "⌘V", label: "Paste") { session.keyTap(MacKey.v, [.command]) }
-                KeyCap(text: "⌘Z", label: "Undo") { session.keyTap(MacKey.z, [.command]) }
-                KeyCap(text: "⌘⇥", label: "Switch apps") { session.keyTap(MacKey.tab, [.command]) }
-                KeyCap(symbol: "magnifyingglass", label: "Spotlight") { session.keyTap(MacKey.space, [.command]) }
-                KeyCap(symbol: "doc.on.clipboard", label: "Send clipboard to Mac") { session.sendClipboard() }
                 KeyCap(symbol: panel == .voice ? "mic.fill" : "mic", label: panel == .voice ? "Close voice typing" : "Voice typing",
                        active: panel == .voice) {
                     panel = panel == .voice ? .trackpad : .voice
@@ -413,9 +477,9 @@ struct ShortcutKeys: View {
                        active: panel == .keyboard) {
                     panel = panel == .keyboard ? .trackpad : .keyboard
                 }
-                KeyCap(symbol: "sparkles", label: "Ask Emma", tint: DeskTheme.geek, action: onGeek)
+                KeyCap(symbol: "sparkles", label: "Ask Emma", tint: DeskTheme.geek, fill: DeskTheme.geek.opacity(0.18), action: onGeek)
             }
-            .padding(.horizontal, 10)
+            .padding(.trailing, 10)
         }
         .frame(height: 52)
     }
@@ -427,6 +491,8 @@ struct KeyCap: View {
     let label: String
     var active = false
     var tint: Color = DeskTheme.textPrimary
+    /// Background when not active; the panel color unless set.
+    var fill: Color? = nil
     let action: () -> Void
 
     var body: some View {
@@ -438,7 +504,7 @@ struct KeyCap: View {
             .foregroundStyle(active ? DeskTheme.accent : tint)
             .padding(.horizontal, 8)
             .frame(minWidth: DeskTheme.minTouch, minHeight: DeskTheme.minTouch)
-            .background(active ? DeskTheme.accent.opacity(0.18) : DeskTheme.panel,
+            .background(active ? DeskTheme.accent.opacity(0.18) : (fill ?? DeskTheme.panel),
                         in: RoundedRectangle(cornerRadius: DeskTheme.radiusSmall, style: .continuous))
         }
         .accessibilityLabel(label)
@@ -491,9 +557,7 @@ struct ConnectingView: View {
             Text(text).font(.system(.subheadline)).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
             Spacer()
             Button("Cancel", action: onCancel)
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+                .buttonStyle(.desk(.secondary))
                 .padding(.horizontal, 24).padding(.bottom, 20)
         }
         .foregroundStyle(DeskTheme.textPrimary)
@@ -671,10 +735,7 @@ private struct FailureButton: View {
                 if let symbol { Image(systemName: symbol) }
                 Text(title)
             }
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(primary ? DeskTheme.accent : DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(.desk(primary ? .primary : .secondary))
     }
 }

@@ -40,10 +40,8 @@ struct AddMacView: View {
                             .font(.body).foregroundStyle(DeskTheme.textSecondary).multilineTextAlignment(.center)
                         Button { showScanner = true } label: {
                             Label("Open the camera", systemImage: "camera.fill")
-                                .font(.headline).foregroundStyle(.black)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Color.white, in: Capsule())
                         }
+                        .buttonStyle(.desk(.primary))
                     }
                     .frame(maxWidth: .infinity)
                     .deskCard(padding: 20)
@@ -93,10 +91,8 @@ struct AddMacView: View {
                                 if resolving { ProgressView().tint(.white) }
                                 Text(resolving ? "Finding your Mac…" : "Connect")
                             }
-                            .font(.headline).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(canPair ? DeskTheme.accent : DeskTheme.panelRaised, in: Capsule())
                         }
+                        .buttonStyle(.desk(.secondary))
                         .disabled(!canPair)
                         Button(useAddress ? "Use the Desk ID instead" : "Connect by address instead") {
                             withAnimation { useAddress.toggle(); error = nil }
@@ -187,7 +183,7 @@ struct LabeledField<Content: View>: View {
                 .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DeskTheme.hairline))
             if let hint {
-                Text(hint).font(.footnote).foregroundStyle(hintIsError ? DeskTheme.danger : DeskTheme.textTertiary)
+                Text(hint).font(.system(size: 13)).foregroundStyle(hintIsError ? DeskTheme.danger : DeskTheme.textSecondary)
             }
         }
         .accessibilityElement(children: .contain)

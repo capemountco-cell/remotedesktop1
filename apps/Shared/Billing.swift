@@ -220,6 +220,49 @@ public enum BillingMath {
         return min(1, max(0, endsAt.timeIntervalSince(now) / total))
     }
 
+    /// The words in Home's usage pill, and how full its little ring is (0...1, share left).
+    public struct UsageSummary: Equatable {
+        public let text: String
+        public let fraction: Double
+        /// Out of free time with no plan: the pill turns red.
+        public let isOut: Bool
+        public init(text: String, fraction: Double, isOut: Bool) {
+            self.text = text; self.fraction = fraction; self.isOut = isOut
+        }
+    }
+
+    /// "12 min left" on the free plan, "Trial · 3 days" (or hours under a day), "Pass · 5h", "Unlimited",
+    /// or "Out of time" when nothing is left. `unlimited` and `canConnect` are BillingStore's answers.
+    public static func usageSummary(entitlement e: Entitlement, usage: Usage, unlimited: Bool, canConnect: Bool,
+                                    now: Date = Date()) -> UsageSummary {
+        guard canConnect else { return UsageSummary(text: "Out of time", fraction: 0, isOut: true) }
+        guard unlimited else {
+            let u = usage.current(now: now)
+            return UsageSummary(text: "\(u.remoteLeft) min left", fraction: 1 - u.remoteFraction, isOut: false)
+        }
+        let fraction = remainingFraction(kind: e.kind, endsAt: e.endsDate, now: now)
+        switch e.kind {
+        case "trial":
+            guard let end = e.endsDate else { return UsageSummary(text: "Trial", fraction: fraction, isOut: false) }
+            let s = max(0, end.timeIntervalSince(now))
+            if s >= 86_400 {
+                let days = Int(s / 86_400)
+                return UsageSummary(text: "Trial · \(days) \(days == 1 ? "day" : "days")", fraction: fraction, isOut: false)
+            }
+            return UsageSummary(text: "Trial · \(hoursLeft(s))h", fraction: fraction, isOut: false)
+        case "pass":
+            guard let end = e.endsDate else { return UsageSummary(text: "Pass", fraction: fraction, isOut: false) }
+            return UsageSummary(text: "Pass · \(hoursLeft(max(0, end.timeIntervalSince(now))))h", fraction: fraction, isOut: false)
+        default:
+            return UsageSummary(text: "Unlimited", fraction: 1, isOut: false)
+        }
+    }
+
+    /// Whole hours left, rounded up so a running pass never reads "0h".
+    private static func hoursLeft(_ seconds: TimeInterval) -> Int {
+        max(1, Int((seconds / 3_600).rounded(.up)))
+    }
+
     /// "3 days left", "5 hours left", "40 minutes left".
     public static func timeLeft(until end: Date, now: Date = Date()) -> String {
         let s = end.timeIntervalSince(now)

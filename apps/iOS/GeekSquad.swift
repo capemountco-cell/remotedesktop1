@@ -357,7 +357,7 @@ struct GeekSquadView: View {
                         .accessibilityLabel("AI assistant")
                 }
                 Text(model.headerStatus)
-                    .font(.system(size: 12)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
@@ -600,7 +600,7 @@ private struct TypingRow: View {
                     .background(DeskTheme.panel, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 6,
                                                                            bottomTrailingRadius: 18, topTrailingRadius: 18))
                 }
-                Text(text).font(.system(size: 12)).foregroundStyle(DeskTheme.textTertiary).padding(.leading, 4)
+                Text(text).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).padding(.leading, 4)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -701,7 +701,7 @@ private struct ActivityRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(run.step.purpose).font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
                             .multilineTextAlignment(.leading)
-                        Text(subtitle).font(.system(size: 12, design: .monospaced)).foregroundStyle(DeskTheme.textTertiary).lineLimit(1)
+                        Text(subtitle).font(.system(size: 13, design: .monospaced)).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if run.status == .done || run.status == .rejected {
@@ -714,16 +714,17 @@ private struct ActivityRow: View {
             }
             .buttonStyle(.plain)
             if run.status == .pending {
+                // Cancel on the left, confirm on the right, same as every Emma decision.
                 HStack(spacing: 8) {
-                    Button(action: onRun) {
-                        Text("Run check").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
                     Button(action: onSkip) {
-                        Text("Skip").font(.system(size: 14, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
-                            .frame(width: 80, height: 44)
-                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Text("Skip").font(.system(size: 15, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    Button(action: onRun) {
+                        Text("Run check").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
                 .padding([.horizontal, .bottom], 10)
@@ -790,7 +791,7 @@ private struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(EmmaAvatar.name) would like to")
-                    .font(.system(size: 12, weight: .semibold)).textCase(.uppercase)
+                    .font(.system(size: 13, weight: .semibold)).textCase(.uppercase)
                     .foregroundStyle(high ? DeskTheme.danger : Color(red: 0.79, green: 0.76, blue: 1))
                 Text(run.step.purpose)
                     .font(.system(size: 16, weight: .bold))
@@ -804,16 +805,17 @@ private struct ApprovalCard: View {
                     note("key.fill", "Your Mac will ask for its password. Type it with the Desk keyboard.", DeskTheme.warning)
                 }
             }
+            // Always [Not now] [Allow]: cancel left, confirm right, equal widths, so the buttons never move.
             HStack(spacing: 8) {
+                Button(action: onSkip) {
+                    Text("Not now").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
                 Button(action: onRun) {
                     Text("Allow").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(high ? DeskTheme.danger : DeskTheme.geek, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                Button(action: onSkip) {
-                    Text("Not now").font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
-                        .frame(width: 100, height: 48)
-                        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
             Button { withAnimation(.snappy) { showCommand.toggle() } } label: {

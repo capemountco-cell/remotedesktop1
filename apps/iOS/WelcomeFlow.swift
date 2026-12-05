@@ -120,10 +120,8 @@ struct WelcomeFlow: View {
                     Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
                     Text("Send the link to my Mac")
                 }
-                .font(.headline).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(DeskTheme.accent, in: Capsule())
             }
+            .buttonStyle(.desk(.primary))
             NumberedStep(n: 1, text: "Tap the button above, then choose **AirDrop** and your Mac. (Or Mail or Messages, then open it on the Mac.)")
             NumberedStep(n: 2, text: "On your Mac, open the link. It downloads **Desk.dmg**; open that file from Downloads.")
             NumberedStep(n: 3, text: "Drag the Desk icon into **Applications**, then open Desk. If your Mac asks \u{201C}Are you sure?\u{201D}, click **Open**.")

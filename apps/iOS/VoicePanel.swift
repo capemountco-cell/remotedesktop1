@@ -529,8 +529,9 @@ private struct PromptCard: View {
         case .confirm(let intent, _):
             HStack(spacing: 10) {
                 PromptButton(label: "Not now", primary: false) { voice.prompt = nil }
-                PromptButton(label: intent.steps.contains { $0.type == "quit_app" } ? "Quit" : "Do it",
-                             primary: true, action: voice.confirm)
+                // Quitting an app can lose unsaved work, so it gets the red confirm.
+                let quits = intent.steps.contains { $0.type == "quit_app" }
+                PromptButton(label: quits ? "Quit" : "Do it", primary: true, risky: quits, action: voice.confirm)
             }
         case .note:
             PromptButton(label: "OK", primary: false) { voice.prompt = nil }
@@ -565,15 +566,18 @@ private struct PromptCard: View {
     }
 }
 
+/// Decision buttons, laid out [Not now] [confirm]: equal widths, 48pt, the same look as Emma's Allow / Not now.
 private struct PromptButton: View {
     let label: String
     let primary: Bool
+    var risky = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             Text(label).font(.system(size: 15, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: DeskTheme.minTouch)
-                .background(primary ? DeskTheme.accent : DeskTheme.key, in: Capsule())
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(primary ? (risky ? DeskTheme.danger : DeskTheme.geek) : DeskTheme.panelRaised,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .foregroundStyle(.white)
         }
         .buttonStyle(.plain)

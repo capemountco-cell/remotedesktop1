@@ -285,7 +285,8 @@ private struct CallScreen: View {
                 Button(action: call.allow) {
                     Text("Allow").font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(DeskTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(steps.contains { $0.step.riskLevel == .high } ? DeskTheme.danger : DeskTheme.geek,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
             .foregroundStyle(.white)

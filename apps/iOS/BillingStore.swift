@@ -252,6 +252,13 @@ final class BillingStore: ObservableObject {
     }
 }
 
+extension Usage {
+    /// When today's free allowance comes back, as a clock time ("12:00 AM"), the way the Usage screen shows it.
+    var resetClockText: String {
+        resetsDate?.formatted(date: .omitted, time: .shortened) ?? "midnight"
+    }
+}
+
 struct IdentifiableURL: Identifiable {
     let url: URL
     var id: String { url.absoluteString }

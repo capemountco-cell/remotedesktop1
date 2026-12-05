@@ -122,4 +122,41 @@ final class BillingTests: XCTestCase {
         XCTAssertFalse(CardInfo.none.saved)
         XCTAssertEqual(CardInfo.none.label, "No card saved")
     }
+
+    func testUsageSummaryWords() {
+        let now = Date()
+        let usage = Usage(unlimited: false, remote_used: 18, remote_limit: 30, emma_used: 0, emma_limit: 10,
+                          resets_at: BillingMath.iso(now.addingTimeInterval(3_600)))
+        let free = BillingMath.usageSummary(entitlement: .none, usage: usage, unlimited: false, canConnect: true, now: now)
+        XCTAssertEqual(free.text, "12 min left")
+        XCTAssertFalse(free.isOut)
+        XCTAssertEqual(free.fraction, 0.4, accuracy: 0.001)
+
+        let out = BillingMath.usageSummary(entitlement: .none, usage: usage, unlimited: false, canConnect: false, now: now)
+        XCTAssertEqual(out.text, "Out of time")
+        XCTAssertTrue(out.isOut)
+
+        let trial = ent("trial", ends: now.addingTimeInterval(2 * 86_400 + 3_600))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: trial, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Trial · 2 days")
+        let trialOneDay = ent("trial", ends: now.addingTimeInterval(86_400 + 60))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: trialOneDay, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Trial · 1 day")
+        let trialHours = ent("trial", ends: now.addingTimeInterval(5 * 3_600 - 60))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: trialHours, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Trial · 5h")
+
+        let pass = ent("pass", ends: now.addingTimeInterval(86_400 - 30))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: pass, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Pass · 24h")
+        let passEnding = ent("pass", ends: now.addingTimeInterval(120))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: passEnding, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Pass · 1h")
+
+        let sub = ent("subscription", ends: now.addingTimeInterval(20 * 86_400))
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: sub, usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Unlimited")
+        XCTAssertEqual(BillingMath.usageSummary(entitlement: ent("free"), usage: usage, unlimited: true, canConnect: true, now: now).text,
+                       "Unlimited")
+    }
 }

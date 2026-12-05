@@ -34,6 +34,51 @@ public extension View {
     }
 }
 
+/// Desk's one button look: a 52pt capsule with 17pt semibold text.
+/// Primary is the blue action, secondary a raised grey, destructive a raised grey with red text.
+/// Use it as `.buttonStyle(.desk(.primary))`. Plain SwiftUI so the Mac app can use it too.
+public struct DeskButtonStyle: ButtonStyle {
+    public enum Role { case primary, secondary, destructive }
+
+    public var role: Role
+    public var fullWidth: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    public init(_ role: Role = .primary, fullWidth: Bool = true) {
+        self.role = role
+        self.fullWidth = fullWidth
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(foreground)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 52)
+            .background(background, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        role == .destructive ? DeskTheme.danger : DeskTheme.textPrimary
+    }
+
+    private var background: Color {
+        role == .primary ? DeskTheme.accent : DeskTheme.panelRaised
+    }
+}
+
+public extension ButtonStyle where Self == DeskButtonStyle {
+    /// `.buttonStyle(.desk(.primary))`
+    static func desk(_ role: DeskButtonStyle.Role = .primary, fullWidth: Bool = true) -> DeskButtonStyle {
+        DeskButtonStyle(role, fullWidth: fullWidth)
+    }
+}
+
 /// The look of an app icon in Desk's app rows: the app in front on the Mac in full color,
 /// the others greyed and dimmed, fading softly when the front app changes.
 public enum ActiveAppStyle {
