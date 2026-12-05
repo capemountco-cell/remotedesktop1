@@ -121,13 +121,13 @@ struct SessionView: View {
             : panel == .voice ? max(300, geo.size.height * 0.40) : 0
         let screenHeight = max(120, min(geo.size.width * aspect, geo.size.height - chrome - keyboard - 12))
         // The most room the screen can get: the iPhone-sized display is made this exact shape.
-        let touchArea = CGSize(width: geo.size.width - 12, height: geo.size.height - chrome - 12)
+        let touchArea = CGSize(width: geo.size.width - 20, height: geo.size.height - chrome - 12)
         return VStack(spacing: 0) {
             SessionTopBar(session: session, onDone: close, onMore: { showSettings = true })
             ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
                 .frame(height: screenHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .padding(.horizontal, 6)
+                .clipShape(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
+                .padding(.horizontal, 10)   // one side margin for the screen, keys and trackpad
                 .padding(.top, 2)
             AppDock(session: session)
             ShortcutKeys(session: session, panel: $panel, onGeek: { showGeek = true })
@@ -143,9 +143,9 @@ struct SessionView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, panel == .trackpad ? 10 : 8)
             .padding(.top, 4)
-            .padding(.bottom, 6)
+            .padding(.bottom, 4)
         }
         .onAppear { session.portraitScreenArea = touchArea }
         .onChange(of: touchArea) { _, a in session.portraitScreenArea = a }
@@ -332,9 +332,10 @@ struct TrackpadWell: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous)
+            // Same corner as the Mac screen above it; the edge drawn inside so it stays one even hairline.
+            RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous)
                 .fill(DeskTheme.trackpad)
-                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radiusLarge, style: .continuous).stroke(DeskTheme.hairline))
+                .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).strokeBorder(DeskTheme.hairline, lineWidth: 1))
             if sessionsSeen <= 3 {
                 VStack(alignment: .leading, spacing: 10) {
                     hintLine("hand.point.up.left", "Slide to move · tap to click")
