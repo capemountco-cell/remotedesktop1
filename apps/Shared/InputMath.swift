@@ -6,7 +6,7 @@ public enum PointerAcceleration {
     /// - Parameters:
     ///   - delta: finger movement since last event, in points
     ///   - velocity: finger speed in points/second
-    ///   - sensitivity: user setting, 0.5 ... 3 (1.2 is the default)
+    ///   - sensitivity: user setting, 0.5 ... 3 (default 2.6; 1.2 is the neutral point of the curve)
     ///   - reach: Mac screen width ÷ trackpad width, both in points
     ///
     /// At the default speed a calm swipe across the trackpad moves the pointer about the width of the

@@ -81,7 +81,7 @@ enum Prefs {
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            sensitivity: 1.2, naturalScroll: true, haptics: true, qualityPreset: 1, fillScreen: false,
+            sensitivity: 2.6, naturalScroll: true, haptics: true, qualityPreset: 1, fillScreen: false,
             hardwareKeyboard: true, voiceReplies: true, shareScreenWithAI: true, phoneDisplay: false,
         ])
     }

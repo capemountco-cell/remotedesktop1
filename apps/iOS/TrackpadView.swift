@@ -6,7 +6,7 @@ import UIKit
 /// two fingers scroll, press-and-hold then move drags.
 struct TrackpadView: UIViewRepresentable {
     let session: SessionController
-    @AppStorage(Prefs.sensitivity) private var sensitivity = 1.2
+    @AppStorage(Prefs.sensitivity) private var sensitivity = 2.6
     @AppStorage(Prefs.naturalScroll) private var naturalScroll = true
     @AppStorage(Prefs.haptics) private var haptics = true
 
@@ -26,7 +26,7 @@ struct TrackpadView: UIViewRepresentable {
 
 final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     weak var session: SessionController?
-    var sensitivity: CGFloat = 1.2
+    var sensitivity: CGFloat = 2.6
     var naturalScroll = true
     var haptics = true
 

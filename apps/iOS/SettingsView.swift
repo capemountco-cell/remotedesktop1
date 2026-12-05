@@ -6,7 +6,7 @@ struct SessionSettingsView: View {
     @ObservedObject var session: SessionController
     let onDisconnect: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(Prefs.sensitivity) private var sensitivity = 1.2
+    @AppStorage(Prefs.sensitivity) private var sensitivity = 2.6
     @AppStorage(Prefs.naturalScroll) private var naturalScroll = true
     @AppStorage(Prefs.haptics) private var haptics = true
     @AppStorage(Prefs.qualityPreset) private var qualityPreset = 1
