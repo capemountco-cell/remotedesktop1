@@ -50,8 +50,12 @@ final class InputInjector {
         if buttonsDown.contains(.left) { type = .leftMouseDragged; button = .left }
         else if buttonsDown.contains(.right) { type = .rightMouseDragged; button = .right }
         else { type = .mouseMoved; button = .left }
+        let from = location
         lastPost = (p, ProcessInfo.processInfo.systemUptime)
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { return }
+        // Real mice report how far they moved; apps that track movement (drags, sliders, games) read these.
+        e.setIntegerValueField(.mouseEventDeltaX, value: Int64((p.x - from.x).rounded()))
+        e.setIntegerValueField(.mouseEventDeltaY, value: Int64((p.y - from.y).rounded()))
         e.flags = cgFlags(heldModifiers)
         e.post(tap: .cghidEventTap)
     }

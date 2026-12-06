@@ -33,8 +33,9 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     private var clicks = ClickCounter()
     private var lastPan = CGPoint.zero
     private var lastScroll = CGPoint.zero
-    private var lastDrag = CGPoint.zero
     private var residual = CGVector.zero
+    private var moveGesture: UIPanGestureRecognizer?
+    private var holdGesture: UILongPressGestureRecognizer?
     private let tapFeedback = UIImpactFeedbackGenerator(style: .light)
     private let dragFeedback = UIImpactFeedbackGenerator(style: .medium)
 
@@ -59,7 +60,11 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
         hold.minimumPressDuration = 0.32
         hold.allowableMovement = 12
 
-        move.require(toFail: hold)
+        // The pointer moves the moment the finger does. Moves used to wait for press-and-hold to fail
+        // (up to 0.32 s), and the travel in that wait was dropped, so the pointer lagged, then jumped.
+        // Hold now runs alongside move: holding still presses the button, and the same pan drags.
+        moveGesture = move
+        holdGesture = hold
         tap.require(toFail: twoTap)
         twoTap.require(toFail: threeTap)
         for g in [move, scroll, tap, twoTap, threeTap, hold] as [UIGestureRecognizer] {
@@ -71,7 +76,8 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        false
+        let pair: [UIGestureRecognizer] = [moveGesture, holdGesture].compactMap { $0 }
+        return g !== other && pair.contains { $0 === g } && pair.contains { $0 === other }
     }
 
     private func feedback(_ g: UIImpactFeedbackGenerator) { if haptics { g.impactOccurred() } }
@@ -92,7 +98,12 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     @objc private func onMove(_ g: UIPanGestureRecognizer) {
         let p = g.translation(in: self)
         switch g.state {
-        case .began: lastPan = p; residual = .zero
+        case .began:
+            // Translation already holds the travel it took to recognise the pan: send it, don't drop it.
+            lastPan = .zero
+            residual = .zero
+            sendMove(CGVector(dx: p.x, dy: p.y), velocity: g.velocity(in: self))
+            lastPan = p
         case .changed:
             sendMove(CGVector(dx: p.x - lastPan.x, dy: p.y - lastPan.y), velocity: g.velocity(in: self))
             lastPan = p
@@ -129,16 +140,12 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
-        let p = g.location(in: self)
         switch g.state {
         case .began:
-            lastDrag = p
-            residual = .zero
             session?.send(.mouseButton(.left, down: true))
             feedback(dragFeedback)
         case .changed:
-            sendMove(CGVector(dx: p.x - lastDrag.x, dy: p.y - lastDrag.y), velocity: .zero)
-            lastDrag = p
+            break // The move gesture runs alongside and does the dragging.
         case .ended, .cancelled, .failed:
             session?.send(.mouseButton(.left, down: false))
         default: break
