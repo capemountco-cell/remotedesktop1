@@ -292,12 +292,10 @@ struct MacCard: View {
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(mac.name).font(.system(.title3, weight: .semibold))
-                            .foregroundStyle(DeskTheme.textPrimary)
-                            .lineLimit(1)
-                        DeskDot(DeskTheme.dot(for: mac.name), size: 7)
-                    }
+                    // No dot after the name: "nearby" / "away" is the card's one status indicator.
+                    Text(mac.name).font(.system(.title3, weight: .semibold))
+                        .foregroundStyle(DeskTheme.textPrimary)
+                        .lineLimit(1)
                     Text(metaText).font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }

@@ -206,8 +206,12 @@ struct HostSettingsView: View {
         let live = isLive(device)
         return Button { selection = .iphones } label: {
             HStack(spacing: 10) {
-                DeskDot(DeskTheme.dot(for: device.name), size: 8)
+                // An iPhone outline, not a coloured dot: "live" is the row's one status indicator.
+                Image(systemName: "iphone")
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeskTheme.textSecondary)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 Text(device.name)
                     .font(.system(size: 13.5))
                     .foregroundStyle(DeskTheme.textSecondary)
@@ -364,7 +368,10 @@ struct HostSettingsView: View {
     private func pairedRow(_ d: TrustedDevice) -> some View {
         let live = isLive(d)
         return HStack(spacing: 12) {
-            DeskDot(DeskTheme.dot(for: d.name))
+            Image(systemName: "iphone")
+                .font(.system(size: 14))
+                .foregroundStyle(DeskTheme.textSecondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(d.name).font(.system(size: 14))
                 Text("paired \(d.pairedAt.formatted(date: .abbreviated, time: .omitted))" +
