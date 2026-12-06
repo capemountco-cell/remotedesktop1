@@ -692,14 +692,12 @@ struct FailedView: View {
 
             if session.failure != .notPaired {
                 VStack(spacing: 0) {
+                    // No "Is the Mac awake?" tip: Desk keeps the Mac awake by default, even with the lid closed.
                     if session.failure == .unreachable && canWake {
                         CheckRow(symbol: "moon.zzz", title: "Wake it from here",
                                  detail: "Works when the Mac allows wake for network access.")
-                    } else {
-                        CheckRow(symbol: "sun.max", title: "Is the Mac awake?",
-                                 detail: "A closed lid or sleep cuts the connection.")
+                        Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 56)
                     }
-                    Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 56)
                     CheckRow(symbol: "wifi", title: "Same Wi-Fi as this iPhone?",
                              detail: "Away from home, use Tailscale on both.")
                     Rectangle().fill(DeskTheme.hairline).frame(height: 1).padding(.leading, 56)
