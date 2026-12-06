@@ -25,25 +25,62 @@ enum MacFocus {
         return (names, urls)
     }
 
-    static func info() -> FocusInfo {
+    /// display: the streamed display's bounds (global points), so the text field's place can be sent relative to it.
+    static func info(display: CGRect? = nil) -> FocusInfo {
         let front = NSWorkspace.shared.frontmostApplication
         let running = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap { $0.localizedName }
         var title = ""
         var textField = false
+        var textFrame: FocusRect?
+        var caret: FocusRect?
         if AXIsProcessTrusted(), let pid = front?.processIdentifier {
             let app = AXUIElementCreateApplication(pid)
+            enableWebAccessibility(app, pid: pid)
             if let window: AXUIElement = copy(app, kAXFocusedWindowAttribute) {
                 title = (copy(window, kAXTitleAttribute) as String?) ?? ""
             }
             if let el: AXUIElement = copy(app, kAXFocusedUIElementAttribute) {
                 textField = takesText(el)
+                if textField, let display {
+                    if let f = frame(of: el) { textFrame = FocusRect.normalized(f, in: display) }
+                    if let c = caretBounds(of: el) { caret = FocusRect.normalized(c, in: display) }
+                }
             }
         }
         return FocusInfo(appName: front?.localizedName ?? "", bundleID: front?.bundleIdentifier ?? "",
                          windowTitle: String(title.prefix(120)), textField: textField,
-                         runningApps: Array(running.prefix(40)), installedApps: Array(installedApps().names.prefix(400)))
+                         runningApps: Array(running.prefix(40)), installedApps: Array(installedApps().names.prefix(400)),
+                         textFrame: textFrame, caret: caret)
+    }
+
+    /// The element's frame in global display points (top-left origin, like CGDisplayBounds).
+    private static func frame(of el: AXUIElement) -> CGRect? {
+        guard let pv: AXValue = copy(el, kAXPositionAttribute), let sv: AXValue = copy(el, kAXSizeAttribute) else { return nil }
+        var p = CGPoint.zero, s = CGSize.zero
+        guard AXValueGetValue(pv, .cgPoint, &p), AXValueGetValue(sv, .cgSize, &s), s.width > 0, s.height > 0 else { return nil }
+        return CGRect(origin: p, size: s)
+    }
+
+    /// Where the text cursor is: the bounds of the selected range (zero length = the insertion point).
+    private static func caretBounds(of el: AXUIElement) -> CGRect? {
+        guard let rv: AXValue = copy(el, kAXSelectedTextRangeAttribute) else { return nil }
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(el, kAXBoundsForRangeParameterizedAttribute as CFString, rv, &value) == .success,
+              let v = value, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
+        var r = CGRect.zero
+        guard AXValueGetValue(v as! AXValue, .cgRect, &r), r.height > 0 else { return nil }
+        return r
+    }
+
+    /// Chrome and Electron apps only build their accessibility tree when asked; without it a web form's
+    /// text field has no position. Asked once per app.
+    private static var webAccessibilityAsked = Set<pid_t>()
+    private static func enableWebAccessibility(_ app: AXUIElement, pid: pid_t) {
+        guard !webAccessibilityAsked.contains(pid) else { return }
+        webAccessibilityAsked.insert(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
     private static func takesText(_ el: AXUIElement) -> Bool {

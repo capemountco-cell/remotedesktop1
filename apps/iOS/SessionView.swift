@@ -14,6 +14,7 @@ struct SessionView: View {
     @StateObject private var voice = VoiceTyper()
     @ObservedObject private var billing = BillingStore.shared
     @State private var showLimit = false
+    @AppStorage(Prefs.typingZoom) private var typingZoom = true
     @AppStorage(Prefs.fillScreen) private var fillScreen = false
     @AppStorage(Prefs.hardwareKeyboard) private var hardwareKeyboard = true
 
@@ -62,6 +63,8 @@ struct SessionView: View {
         // The live session is a dense control surface; cap text growth there so controls stay usable.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .preferredColorScheme(.dark)
+        .onAppear { session.watchTyping = typingZoom && panel == .keyboard }
+        .onChange(of: typingZoom && panel == .keyboard) { _, on in session.watchTyping = on }
         .statusBarHidden(session.isConnected)
         .persistentSystemOverlays(.hidden)
         .animation(.easeOut(duration: 0.2), value: session.notice)
@@ -126,7 +129,7 @@ struct SessionView: View {
         let touchArea = CGSize(width: geo.size.width - 20, height: geo.size.height - chrome - 12)
         return VStack(spacing: 0) {
             SessionTopBar(session: session, onDone: close, onMore: { showSettings = true })
-            ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }
+            ScreenView(session: session, fill: fillScreen, typing: typingZoom && panel == .keyboard).overlay { ScreenPlaceholder(session: session) }
                 .frame(height: screenHeight)
                 .clipShape(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
                 .padding(.horizontal, 10)   // one side margin for the screen, keys and trackpad
@@ -158,7 +161,7 @@ struct SessionView: View {
     /// Landscape: the Mac edge to edge, with Done, the dock and trackpad / keyboard along the bottom.
     private func landscapeLayout(_ geo: GeometryProxy) -> some View {
         ZStack(alignment: .bottom) {
-            ScreenView(session: session, fill: fillScreen).overlay { ScreenPlaceholder(session: session) }.ignoresSafeArea()
+            ScreenView(session: session, fill: fillScreen, typing: typingZoom && panel == .keyboard).overlay { ScreenPlaceholder(session: session) }.ignoresSafeArea()
             VStack(spacing: 8) {
                 if showLandscapeTrackpad {
                     TrackpadWell(session: session)

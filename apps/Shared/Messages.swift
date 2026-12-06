@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Version of the Desk wire protocol. Bumped on breaking changes.
 public let deskProtocolVersion = 1
@@ -124,10 +125,32 @@ public struct FocusInfo: Codable, Equatable {
     public var textField: Bool
     public var runningApps: [String]
     public var installedApps: [String]
+    /// Where the focused text field is on the streamed display, 0...1 from the top left. nil when unknown.
+    public var textFrame: FocusRect?
+    /// Where the text cursor is, same units. nil when the app doesn't say.
+    public var caret: FocusRect?
     public init(appName: String, bundleID: String, windowTitle: String, textField: Bool,
-                runningApps: [String], installedApps: [String]) {
+                runningApps: [String], installedApps: [String], textFrame: FocusRect? = nil, caret: FocusRect? = nil) {
         self.appName = appName; self.bundleID = bundleID; self.windowTitle = windowTitle
         self.textField = textField; self.runningApps = runningApps; self.installedApps = installedApps
+        self.textFrame = textFrame; self.caret = caret
+    }
+}
+
+/// A rectangle on the streamed display, 0...1 from the top left.
+public struct FocusRect: Codable, Equatable {
+    public var x: Double, y: Double, w: Double, h: Double
+    public init(x: Double, y: Double, w: Double, h: Double) { self.x = x; self.y = y; self.w = w; self.h = h }
+    public var cgRect: CGRect { CGRect(x: x, y: y, width: w, height: h) }
+
+    /// A rectangle in display points made relative to `display`, clipped to it. nil when it's off the display or empty.
+    public static func normalized(_ r: CGRect, in display: CGRect) -> FocusRect? {
+        guard display.width > 0, display.height > 0, r.width > 0 || r.height > 0 else { return nil }
+        let clipped = r.insetBy(dx: r.width == 0 ? -0.5 : 0, dy: r.height == 0 ? -0.5 : 0).intersection(display)
+        guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { return nil }
+        return FocusRect(x: Double((clipped.minX - display.minX) / display.width),
+                         y: Double((clipped.minY - display.minY) / display.height),
+                         w: Double(clipped.width / display.width), h: Double(clipped.height / display.height))
     }
 }
 

@@ -7,6 +7,8 @@ import UIKit.UIGestureRecognizerSubclass
 struct ScreenView: UIViewRepresentable {
     @ObservedObject var session: SessionController
     var fill: Bool
+    /// The Mac keyboard is open and "Zoom in while typing" is on.
+    var typing = false
 
     func makeUIView(context: Context) -> ScreenSurface {
         let v = ScreenSurface()
@@ -18,6 +20,7 @@ struct ScreenView: UIViewRepresentable {
         v.session = session
         v.fill = fill
         v.update(image: session.frame, size: session.frameSize)
+        v.updateTyping(active: typing, focus: session.focus)
     }
 }
 
@@ -53,6 +56,13 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
     private var imageSize = CGSize(width: 16, height: 10)
     private var clicks = ClickCounter()
     private let haptic = UIImpactFeedbackGenerator(style: .light)
+    private let showAll = UIButton(type: .system)
+    private var typingActive = false
+    private var lastFocus: FocusInfo?
+    /// The view is zoomed in on a text field by Desk (not by the person).
+    private var autoZoomed = false { didSet { setShowAll(visible: autoZoomed) } }
+    /// The person pinched or panned while typing: leave the zoom to them until the keyboard closes.
+    private var userTookOver = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -80,6 +90,81 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         tap.require(toFail: hold)
         imageView.addGestureRecognizer(tap)
         imageView.addGestureRecognizer(hold)
+
+        var c = UIButton.Configuration.filled()
+        c.title = "Show all"
+        c.image = UIImage(systemName: "minus.magnifyingglass", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        c.imagePadding = 6
+        c.cornerStyle = .capsule
+        c.baseBackgroundColor = UIColor(red: 0.055, green: 0.055, blue: 0.06, alpha: 0.82)
+        c.baseForegroundColor = UIColor(red: 0.93, green: 0.93, blue: 0.94, alpha: 1)
+        c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
+            var a = a; a.font = UIFont.systemFont(ofSize: 13, weight: .medium); return a
+        }
+        showAll.configuration = c
+        showAll.accessibilityHint = "Zooms back out to the whole Mac screen"
+        showAll.addTarget(self, action: #selector(onShowAll), for: .touchUpInside)
+        showAll.alpha = 0
+        showAll.isHidden = true
+        addSubview(showAll)
+    }
+
+    // MARK: Typing zoom
+
+    func updateTyping(active: Bool, focus: FocusInfo?) {
+        if active != typingActive {
+            typingActive = active
+            userTookOver = false
+            lastFocus = focus   // only answers to keys typed from now on move the view
+            if !active, autoZoomed { zoomOut() }
+            return
+        }
+        guard active, !userTookOver, let focus, focus != lastFocus else { return }
+        lastFocus = focus
+        guard focus.textField else { return }
+        let picture = imageView.bounds.size
+        guard let target = TypingZoom.target(field: focus.textFrame?.cgRect, caret: focus.caret?.cgRect,
+                                             picture: picture, view: bounds.size) else { return }
+        let caretPoint = focus.caret.map { CGPoint(x: $0.cgRect.midX * picture.width, y: $0.cgRect.midY * picture.height) }
+        let visible = scroll.convert(scroll.bounds, to: imageView)
+        guard !autoZoomed || TypingZoom.shouldMove(visible: visible, target: target, caret: caretPoint) else { return }
+        autoZoomed = true
+        UIView.animate(withDuration: 0.32, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction]) {
+            self.scroll.zoom(to: target, animated: false)
+        }
+    }
+
+    private func zoomOut() {
+        autoZoomed = false
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
+            self.scroll.setZoomScale(1, animated: false)
+            self.setNeedsLayout()
+            self.layoutIfNeeded()
+        }
+    }
+
+    @objc private func onShowAll() {
+        userTookOver = true
+        zoomOut()
+    }
+
+    private func setShowAll(visible: Bool) {
+        if visible { showAll.isHidden = false }
+        UIView.animate(withDuration: 0.2, animations: { self.showAll.alpha = visible ? 1 : 0 }) { _ in
+            if !self.autoZoomed { self.showAll.isHidden = true }
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { personMoved() }
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        if scrollView.pinchGestureRecognizer?.state == .began { personMoved() }
+    }
+
+    private func personMoved() {
+        guard typingActive else { return }
+        userTookOver = true
+        autoZoomed = false
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -95,6 +180,9 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         scroll.frame = bounds
+        let size = showAll.sizeThatFits(CGSize(width: 200, height: 44))
+        showAll.frame = CGRect(x: bounds.width - size.width - 10, y: 10, width: size.width, height: max(size.height, 32))
+        bringSubviewToFront(showAll)
         let fit = ScreenMapping.aspectFitRect(image: imageSize, in: bounds.size)
         let base: CGSize
         if fill, imageSize.width > 0, imageSize.height > 0 {

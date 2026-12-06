@@ -220,7 +220,9 @@ final class HostSession: ObservableObject, Identifiable {
             DispatchQueue.main.async { self.link.send(.clipboard(MacSystem.clipboardText)) }
         case .ping(let t): link.send(.pong(t: t))
         case .focusRequest:
-            DispatchQueue.main.async { self.link.send(.focus(MacFocus.info())) }
+            DispatchQueue.main.async {
+                self.link.send(.focus(MacFocus.info(display: CGDisplayBounds(self.streamer.displayID))))
+            }
         case .perform(let id, let action):
             DispatchQueue.main.async {
                 MacFocus.perform(action) { ok, detail in
