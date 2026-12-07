@@ -14,8 +14,6 @@ struct SessionView: View {
     @StateObject private var voice = VoiceTyper()
     @ObservedObject private var billing = BillingStore.shared
     @State private var showLimit = false
-    /// The Enter button shows with the trackpad, only while a text field is active on the Mac.
-    private var showEnter: Bool { panel == .trackpad && session.focus?.textField == true && session.isConnected }
     @AppStorage(Prefs.fillScreen) private var fillScreen = false
     @AppStorage(Prefs.hardwareKeyboard) private var hardwareKeyboard = true
 
@@ -64,11 +62,6 @@ struct SessionView: View {
         // The live session is a dense control surface; cap text growth there so controls stay usable.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .preferredColorScheme(.dark)
-        .onAppear {
-            session.watchTextField = panel == .trackpad
-        }
-        .onChange(of: panel) { _, p in session.watchTextField = p == .trackpad }
-        .onDisappear { session.watchTextField = false }
         .statusBarHidden(session.isConnected)
         .persistentSystemOverlays(.hidden)
         .animation(.easeOut(duration: 0.2), value: session.notice)
@@ -140,12 +133,6 @@ struct SessionView: View {
                 .padding(.top, 2)
             AppDock(session: session)
             ShortcutKeys(session: session, panel: $panel, onGeek: { showGeek = true })
-            if showEnter {
-                EnterBar(session: session)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
             Group {
                 if panel == .keyboard {
                     MacKeyboardView(session: session, onVoice: { panel = .voice }).padding(.horizontal, 2)
@@ -162,7 +149,6 @@ struct SessionView: View {
             .padding(.top, 4)
             .padding(.bottom, 4)
         }
-        .animation(.easeOut(duration: 0.2), value: showEnter)
         .onAppear { session.portraitScreenArea = touchArea }
         .onChange(of: touchArea) { _, a in session.portraitScreenArea = a }
     }
@@ -348,33 +334,6 @@ struct DisplayMenuItems: View {
                 Label(fillScreen ? "Fit screen" : "Fill screen", systemImage: "aspectratio")
             }
         }
-    }
-}
-
-/// The wide Enter button over the trackpad: only there while a text field is active on the Mac.
-struct EnterBar: View {
-    let session: SessionController
-    var body: some View {
-        Button {
-            session.keyTap(MacKey.returnKey)
-        } label: {
-            Label("Enter", systemImage: "return")
-                .font(.system(size: 16, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 52)
-        }
-        .buttonStyle(EnterBarStyle())
-        .accessibilityHint("Presses Return on the Mac")
-    }
-}
-
-private struct EnterBarStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(DeskTheme.background)
-            .background(DeskTheme.textPrimary.opacity(configuration.isPressed ? 0.78 : 1),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

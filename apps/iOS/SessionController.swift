@@ -294,11 +294,9 @@ final class SessionController: ObservableObject {
         appsTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.send(.appsRequest)
         }
-        restartTextFieldWatch()
     }
 
     private func stopTimers() {
-        textFieldTimer?.invalidate(); textFieldTimer = nil
         pingTimer?.invalidate(); pingTimer = nil
         appsTimer?.invalidate(); appsTimer = nil
     }
@@ -307,40 +305,6 @@ final class SessionController: ObservableObject {
 
     func send(_ m: ControlMessage) {
         link?.send(m)
-        if watchTextField { noteClick(m) }
-    }
-
-    // MARK: Text field watch (the trackpad's Enter button)
-
-    /// True while the trackpad is showing: the Mac is asked about once a second, and right after each click,
-    /// whether a text field is active, so the Enter button can show only then.
-    var watchTextField = false {
-        didSet { if watchTextField != oldValue { restartTextFieldWatch() } }
-    }
-    private var textFieldTimer: Timer?
-
-    private func restartTextFieldWatch() {
-        textFieldTimer?.invalidate(); textFieldTimer = nil
-        guard watchTextField, isConnected else { return }
-        link?.send(.focusRequest)
-        let t = Timer(timeInterval: 1.2, repeats: true) { [weak self] _ in
-            guard let self, self.isConnected else { return }
-            self.link?.send(.focusRequest)
-        }
-        RunLoop.main.add(t, forMode: .common)
-        textFieldTimer = t
-    }
-
-    private func noteClick(_ m: ControlMessage) {
-        switch m {
-        case .click, .mouseButton(_, false): break
-        default: return
-        }
-        // The app takes a moment to move focus to what was clicked.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, self.watchTextField else { return }
-            self.link?.send(.focusRequest)
-        }
     }
 
     func keyTap(_ code: UInt16, _ mods: KeyModifiers = []) { send(.keyTap(code: code, modifiers: mods)) }
