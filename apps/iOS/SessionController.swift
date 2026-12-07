@@ -307,7 +307,6 @@ final class SessionController: ObservableObject {
 
     func send(_ m: ControlMessage) {
         link?.send(m)
-        if watchTyping { noteTyping(m) }
         if watchTextField { noteClick(m) }
     }
 
@@ -342,34 +341,6 @@ final class SessionController: ObservableObject {
             guard let self, self.watchTextField else { return }
             self.link?.send(.focusRequest)
         }
-    }
-
-    // MARK: Typing zoom
-
-    /// True while the Mac keyboard is open and "Zoom in while typing" is on: each key asks the Mac where the
-    /// focused text field and cursor are, and the screen zooms to them.
-    var watchTyping = false {
-        didSet { if !watchTyping { typingWork?.cancel(); typingWork = nil } }
-    }
-    private var typingWork: DispatchWorkItem?
-    private var lastTypingAsk: TimeInterval = 0
-
-    private func noteTyping(_ m: ControlMessage) {
-        switch m {
-        case .key(_, true, _), .keyTap, .typeText: break
-        default: return
-        }
-        // Ask shortly after typing pauses (the app has drawn the new cursor by then), and at least twice a second
-        // during a long burst so the view keeps up.
-        typingWork?.cancel()
-        let now = ProcessInfo.processInfo.systemUptime
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.watchTyping else { return }
-            self.lastTypingAsk = ProcessInfo.processInfo.systemUptime
-            self.link?.send(.focusRequest)
-        }
-        typingWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (now - lastTypingAsk > 0.5 ? 0.08 : 0.18), execute: work)
     }
 
     func keyTap(_ code: UInt16, _ mods: KeyModifiers = []) { send(.keyTap(code: code, modifiers: mods)) }

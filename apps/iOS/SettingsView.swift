@@ -15,7 +15,6 @@ struct SessionSettingsView: View {
     @AppStorage(Prefs.voiceReplies) private var voiceReplies = true
     @AppStorage(Prefs.shareScreenWithAI) private var shareScreen = true
     @AppStorage(Prefs.phoneDisplay) private var phoneDisplay = false
-    @AppStorage(Prefs.typingZoom) private var typingZoom = true
     @State private var confirmSleep = false
     @State private var open: SettingsSection?
 
@@ -171,7 +170,6 @@ struct SessionSettingsView: View {
         .pickerStyle(.segmented)
         .padding(.vertical, 6)
         SettingToggle(title: "Fit Mac screen to iPhone", isOn: $phoneDisplay)
-        SettingToggle(title: "Zoom in while typing", isOn: $typingZoom)
             .onChange(of: phoneDisplay) { _, on in session.setPhoneDisplay(on) }
         if session.displays.count > 1 {
             ForEach(session.displays) { d in

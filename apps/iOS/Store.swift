@@ -78,7 +78,6 @@ enum Prefs {
     static let shareScreenWithAI = "shareScreenWithAI"
     static let onboarded = "onboarded"
     static let phoneDisplay = "phoneDisplay"
-    static let typingZoom = "typingZoom"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
