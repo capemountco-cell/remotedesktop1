@@ -80,6 +80,12 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         tap.require(toFail: hold)
         imageView.addGestureRecognizer(tap)
         imageView.addGestureRecognizer(hold)
+        // A tap must never move the picture. The scroll view's pan starts after ~10 pt of travel but a tap allows
+        // 18 pt of finger roll, so an ordinary tap both clicked and dragged the view (most visibly when the picture
+        // fills the screen and can scroll without zooming). Panning now waits until the touch is clearly not a tap
+        // or a hold. Pinch is untouched: a second finger fails the tap at once.
+        scroll.panGestureRecognizer.require(toFail: tap)
+        scroll.panGestureRecognizer.require(toFail: hold)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
