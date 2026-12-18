@@ -51,7 +51,7 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
     private let scroll = UIScrollView()
     private let imageView = UIImageView()
     private var imageSize = CGSize(width: 16, height: 10)
-    private var clicks = ClickCounter()
+    private var clicks = ClickCounter(interval: 0.4, maxDistance: 24) // Mac points
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     override init(frame: CGRect) {
@@ -81,7 +81,7 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         imageView.addGestureRecognizer(tap)
         imageView.addGestureRecognizer(hold)
         // A tap must never move the picture. The scroll view's pan starts after ~10 pt of travel but a tap allows
-        // 18 pt of finger roll, so an ordinary tap both clicked and dragged the view (most visibly when the picture
+        // 12 pt of finger roll, so an ordinary tap both clicked and dragged the view (most visibly when the picture
         // fills the screen and can scroll without zooming). Panning now waits until the touch is clearly not a tap
         // or a hold. Pinch is untouched: a second finger fails the tap at once.
         scroll.panGestureRecognizer.require(toFail: tap)
@@ -144,9 +144,18 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         guard let n = normalized(g) else { return }
         ripple(at: g.location(in: self))
         session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y)))
-        let count = clicks.register(at: g.location(in: self), time: ProcessInfo.processInfo.systemUptime)
+        // Count double clicks by distance on the Mac, not on the phone: at normal size one phone point covers
+        // about four Mac points, so two taps on neighbouring icons used to turn into a double-click on the second.
+        let count = clicks.register(at: macPoint(n), time: ProcessInfo.processInfo.systemUptime)
         session?.send(.click(.left, count: count))
         if UserDefaults.standard.bool(forKey: Prefs.haptics) { haptic.impactOccurred() }
+    }
+
+    /// A normalized point in the active Mac display's points.
+    private func macPoint(_ n: CGPoint) -> CGPoint {
+        let d = session.flatMap { s in s.displays.first { $0.id == s.activeDisplay } }
+        let w = CGFloat(d?.width ?? 1512), h = CGFloat(d?.height ?? 982)
+        return CGPoint(x: n.x * w, y: n.y * h)
     }
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
@@ -193,7 +202,7 @@ extension ScreenSurface: UIGestureRecognizerDelegate {
 /// One finger down and up, quickly, without travelling far: a click. Unlike UITapGestureRecognizer it allows
 /// a little more finger roll and reports where the finger first landed, which is where the person aimed.
 final class ClickGestureRecognizer: UIGestureRecognizer {
-    static let slop: CGFloat = 18
+    static let slop: CGFloat = 12
     private var start: CGPoint = .zero
     private var startTime: TimeInterval = 0
     private(set) var downPoint: CGPoint = .zero

@@ -57,8 +57,11 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
         let threeTap = UITapGestureRecognizer(target: self, action: #selector(onThreeFingerTap(_:)))
         threeTap.numberOfTouchesRequired = 3
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold(_:)))
-        hold.minimumPressDuration = 0.32
-        hold.allowableMovement = 12
+        // Long enough that a slow tap, or a finger resting before it moves, is never taken as "press the button".
+        // At 0.32 s an ordinary tap often became a press, and the finger's roll then dragged the window under the
+        // pointer across the Mac's screen.
+        hold.minimumPressDuration = 0.55
+        hold.allowableMovement = 8
 
         // The pointer moves the moment the finger does. Moves used to wait for press-and-hold to fail
         // (up to 0.32 s), and the travel in that wait was dropped, so the pointer lagged, then jumped.
@@ -139,16 +142,32 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
         feedback(tapFeedback)
     }
 
+    /// Whether this touch has pressed the Mac's button, so the release is sent exactly once.
+    private var pressed = false
+
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began:
+            // The finger already moved the pointer before resting: it's pointing, not starting a drag.
+            if let m = moveGesture, m.state == .began || m.state == .changed { return }
+            pressed = true
             session?.send(.mouseButton(.left, down: true))
             feedback(dragFeedback)
         case .changed:
             break // The move gesture runs alongside and does the dragging.
         case .ended, .cancelled, .failed:
-            session?.send(.mouseButton(.left, down: false))
+            if pressed { session?.send(.mouseButton(.left, down: false)) }
+            pressed = false
         default: break
+        }
+    }
+
+    /// The trackpad leaves the screen (keyboard shown, session closed) mid-drag: let go of the Mac's button.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil, pressed {
+            session?.send(.mouseButton(.left, down: false))
+            pressed = false
         }
     }
 }

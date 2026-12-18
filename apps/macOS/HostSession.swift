@@ -42,6 +42,8 @@ final class HostSession: ObservableObject, Identifiable {
         }
         link.onClose = { [weak self] _ in
             guard let self else { return }
+            // A drag in progress when the phone went away would leave the Mac's button held down.
+            self.link.queue.async { self.injector.releaseAll() }
             Task { await self.streamer.stop() }
             DispatchQueue.main.async {
                 self.stopWatchingApps()

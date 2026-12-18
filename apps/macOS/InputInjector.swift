@@ -38,10 +38,25 @@ final class InputInjector {
         postMove(to: clamp(CGPoint(x: p.x + dx, y: p.y + dy)))
     }
 
-    /// x, y are 0...1 across the streamed display.
+    /// x, y are 0...1 across the streamed display. Only taps on the Mac's picture jump the pointer, and a tap never
+    /// drags: a button left down (a trackpad drag whose release got lost) is let go first, or the jump would be
+    /// posted as a drag and pull whatever window sat under the pointer across the screen.
     func moveTo(x: Double, y: Double) {
+        releaseAll()
         let b = bounds
-        postMove(to: clamp(CGPoint(x: b.minX + x * b.width, y: b.minY + y * b.height)))
+        // Aim at the centre of the Mac pixel the finger landed on, not its corner.
+        let px = (x * b.width).rounded(.down) + 0.5, py = (y * b.height).rounded(.down) + 0.5
+        postMove(to: clamp(CGPoint(x: b.minX + px, y: b.minY + py)))
+        jumpedAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// When the pointer last jumped to a tap. Apps hit-test against the pointer position they last saw, so a press
+    /// posted in the same instant as the jump can land on whatever was under the OLD position.
+    private var jumpedAt: TimeInterval = 0
+
+    /// Lets go of every button Desk is holding down. Called before a tap, and when the phone disconnects.
+    func releaseAll() {
+        for b in buttonsDown { button(b, down: false) }
     }
 
     private func postMove(to p: CGPoint) {
@@ -66,7 +81,7 @@ final class InputInjector {
 
     func button(_ b: MouseButton, down: Bool) {
         let t = types(for: b)
-        if down { buttonsDown.insert(b) } else { buttonsDown.remove(b) }
+        if down { buttonsDown.insert(b) } else if buttonsDown.remove(b) == nil { return }
         guard let e = CGEvent(mouseEventSource: source, mouseType: down ? t.down : t.up,
                               mouseCursorPosition: location, mouseButton: t.button) else { return }
         e.flags = cgFlags(heldModifiers)
@@ -75,8 +90,11 @@ final class InputInjector {
 
     /// count = 2 on the second click of a double click, so macOS sees a real double click.
     func click(_ b: MouseButton, count: Int) {
+        releaseAll()
         let t = types(for: b)
         let p = location
+        let settle = 0.015 - (ProcessInfo.processInfo.systemUptime - jumpedAt)
+        if settle > 0 { usleep(useconds_t(settle * 1_000_000)) }
         lastPost = (p, ProcessInfo.processInfo.systemUptime)
         for type in [t.down, t.up] {
             guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: t.button) else { continue }
