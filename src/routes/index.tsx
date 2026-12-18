@@ -702,14 +702,14 @@ function Pricing() {
       unit: "year",
       sub: true,
       badge: "Most popular",
-      note: "4 days free, then billed yearly. Save 50% vs monthly.",
+      note: "3 days free, then billed yearly. Save 50% vs monthly.",
     },
     {
       name: "Monthly",
       cents: 499,
       unit: "month",
       sub: true,
-      note: "4 days free, then billed monthly.",
+      note: "3 days free, then billed monthly.",
     },
     {
       name: "24-hour pass",
@@ -732,10 +732,10 @@ function Pricing() {
         <div className="max-w-2xl">
           <Eyebrow>Pricing</Eyebrow>
           <h2 className={`mt-4 ${H2}`}>
-            Simple pricing. <Muted>Free for 4 days.</Muted>
+            Simple pricing. <Muted>Free for 3 days.</Muted>
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-g-sub">
-            Try everything free for 4 days, no card needed. Then pick a plan. One plan covers every
+            Try everything free for 3 days. You add a card to start, nothing is charged until the trial ends, and you can cancel before then. One plan covers every
             iPhone, iPad and Mac you own.
           </p>
         </div>
@@ -835,7 +835,7 @@ function Faq() {
     ],
     [
       "Do I need a card for the free trial?",
-      "No. Start the 4-day trial with just an email. Add a card before it ends to keep going, or do nothing and it simply stops.",
+      "Yes. The 3-day trial starts with a card, and nothing is charged until it ends. Cancel any time before then and you won't pay.",
     ],
     [
       "How does the iPhone app get installed?",
