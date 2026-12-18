@@ -239,6 +239,21 @@ final class InputTests: XCTestCase {
         XCTAssertEqual(c.register(at: CGPoint(x: 5, y: 5), time: 0.5), 1) // max 3 then restart
         XCTAssertEqual(c.register(at: CGPoint(x: 200, y: 5), time: 0.6), 1) // too far
         XCTAssertEqual(c.register(at: CGPoint(x: 200, y: 5), time: 2), 1)   // too slow
+        XCTAssertEqual(c.peek(at: CGPoint(x: 201, y: 5), time: 2.2), 2)     // peeking...
+        XCTAssertEqual(c.peek(at: CGPoint(x: 201, y: 5), time: 2.2), 2)     // ...records nothing
+        XCTAssertEqual(c.register(at: CGPoint(x: 201, y: 5), time: 2.2), 2)
+    }
+
+    func testTapSnap() {
+        let tap = CGPoint(x: 100, y: 100)
+        XCTAssertEqual(TapSnap.probes(around: tap).count, 24)
+        XCTAssertEqual(TapSnap.probes(around: tap)[0].x, 106, accuracy: 0.001) // nearest ring first
+        // A small button: its middle.
+        XCTAssertEqual(TapSnap.point(for: tap, in: CGRect(x: 110, y: 90, width: 40, height: 20)), CGPoint(x: 130, y: 100))
+        // A wide control: the nearest point just inside it.
+        let p = TapSnap.point(for: tap, in: CGRect(x: 112, y: 0, width: 600, height: 400))
+        XCTAssertEqual(p.x, 116, accuracy: 0.001)
+        XCTAssertEqual(p.y, 100, accuracy: 0.001)
     }
 
     func testRateMeter() {

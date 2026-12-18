@@ -75,15 +75,39 @@ public struct ClickCounter {
     }
 
     public mutating func register(at point: CGPoint, time: TimeInterval) -> Int {
-        let dist = hypot(point.x - lastPoint.x, point.y - lastPoint.y)
-        if lastTime >= 0, time - lastTime <= interval, dist <= maxDistance, count < 3 {
-            count += 1
-        } else {
-            count = 1
-        }
+        count = peek(at: point, time: time)
         lastTime = time
         lastPoint = point
         return count
+    }
+
+    /// The count a tap here and now would get, without recording it.
+    public func peek(at point: CGPoint, time: TimeInterval) -> Int {
+        let dist = hypot(point.x - lastPoint.x, point.y - lastPoint.y)
+        if lastTime >= 0, time - lastTime <= interval, dist <= maxDistance, count < 3 { return count + 1 }
+        return 1
+    }
+}
+
+/// Geometry for snapping a tap that landed just beside a control onto it (the Mac finds the controls).
+public enum TapSnap {
+    /// Points to test around a tap, nearest ring first: 8 directions at each radius (in Mac points).
+    public static func probes(around p: CGPoint, radii: [CGFloat] = [6, 12, 18]) -> [CGPoint] {
+        radii.flatMap { r in
+            (0..<8).map { i -> CGPoint in
+                let a = CGFloat(i) * .pi / 4
+                return CGPoint(x: p.x + r * cos(a), y: p.y + r * sin(a))
+            }
+        }
+    }
+
+    /// Where to click a control the tap missed: the middle of a small control (a button, a checkbox, a link);
+    /// for a large one, the nearest point a little inside its edge.
+    public static func point(for tap: CGPoint, in frame: CGRect) -> CGPoint {
+        guard frame.width > 0, frame.height > 0 else { return tap }
+        if frame.width <= 240, frame.height <= 80 { return CGPoint(x: frame.midX, y: frame.midY) }
+        let inner = frame.insetBy(dx: min(4, frame.width / 2), dy: min(4, frame.height / 2))
+        return CGPoint(x: min(max(tap.x, inner.minX), inner.maxX), y: min(max(tap.y, inner.minY), inner.maxY))
     }
 }
 

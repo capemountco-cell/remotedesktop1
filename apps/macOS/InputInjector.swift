@@ -46,7 +46,8 @@ final class InputInjector {
         let b = bounds
         // Aim at the centre of the Mac pixel the finger landed on, not its corner.
         let px = (x * b.width).rounded(.down) + 0.5, py = (y * b.height).rounded(.down) + 0.5
-        postMove(to: clamp(CGPoint(x: b.minX + px, y: b.minY + py)))
+        let aimed = clamp(CGPoint(x: b.minX + px, y: b.minY + py))
+        postMove(to: clamp(TapTargeting.snap(aimed)))
         jumpedAt = ProcessInfo.processInfo.systemUptime
     }
 

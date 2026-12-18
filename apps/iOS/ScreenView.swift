@@ -74,18 +74,22 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         // A tap that tolerates a finger that rolls a little, and fires the moment the finger lifts.
         let tap = ClickGestureRecognizer(target: self, action: #selector(onTap(_:)))
         tap.delegate = self
+        tap.onDown = { [weak self] p in self?.aim(at: p) }
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold(_:)))
         hold.minimumPressDuration = 0.5
         hold.allowableMovement = ClickGestureRecognizer.slop
         tap.require(toFail: hold)
         imageView.addGestureRecognizer(tap)
         imageView.addGestureRecognizer(hold)
+        tapGesture = tap
+        holdGesture = hold
         // A tap must never move the picture. The scroll view's pan starts after ~10 pt of travel but a tap allows
         // 12 pt of finger roll, so an ordinary tap both clicked and dragged the view (most visibly when the picture
         // fills the screen and can scroll without zooming). Panning now waits until the touch is clearly not a tap
-        // or a hold. Pinch is untouched: a second finger fails the tap at once.
+        // Pinch is untouched: a second finger fails the tap at once. Panning used to wait for the hold too, so a pan
+        // only started after 12 pt of travel and then jumped; now a drag that starts panning cancels the hold
+        // (scrollViewWillBeginDragging), and the tap gives way after ~6 pt when the finger is clearly dragging.
         scroll.panGestureRecognizer.require(toFail: tap)
-        scroll.panGestureRecognizer.require(toFail: hold)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -122,7 +126,29 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         }
     }
 
+    private weak var tapGesture: ClickGestureRecognizer?
+    private weak var holdGesture: UILongPressGestureRecognizer?
+
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    /// A pan or pinch has begun: this touch is not a right-click.
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if let hold = holdGesture, hold.state == .possible { hold.isEnabled = false; hold.isEnabled = true }
+    }
+
+    /// The finger just came down: move the Mac's pointer there now, so it is already in place (and the app under
+    /// it has seen it arrive) when the finger lifts and the click is sent. Not for the second tap of a double
+    /// click: that one must land exactly where the first did.
+    private func aim(at pointInImage: CGPoint) {
+        guard let n = normalized(point: pointInImage) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if clicks.peek(at: macPoint(n), time: now) > 1 { return }
+        session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y)))
+        aimed = n
+    }
+
+    /// Where the pointer was last sent by `aim`, so the click doesn't send it again.
+    private var aimed: CGPoint?
     func scrollViewDidZoom(_ scrollView: UIScrollView) { centerImage() }
 
     private func centerImage() {
@@ -131,8 +157,9 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
         scroll.contentInset = UIEdgeInsets(top: insetY, left: insetX, bottom: insetY, right: insetX)
     }
 
-    private func normalized(_ g: UIGestureRecognizer) -> CGPoint? {
-        let p = g.location(in: imageView)
+    private func normalized(_ g: UIGestureRecognizer) -> CGPoint? { normalized(point: g.location(in: imageView)) }
+
+    private func normalized(point p: CGPoint) -> CGPoint? {
         let s = imageView.bounds.size
         guard s.width > 0, s.height > 0 else { return nil }
         let x = p.x / s.width, y = p.y / s.height
@@ -143,10 +170,14 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
     @objc private func onTap(_ g: ClickGestureRecognizer) {
         guard let n = normalized(g) else { return }
         ripple(at: g.location(in: self))
-        session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y)))
+        let count = clicks.peek(at: macPoint(n), time: ProcessInfo.processInfo.systemUptime)
+        // The pointer is already there (sent when the finger came down) unless this is a double click's second tap,
+        // which stays on the first tap's spot.
+        if count == 1, aimed != n { session?.send(.mouseMoveTo(x: Double(n.x), y: Double(n.y))) }
+        aimed = nil
         // Count double clicks by distance on the Mac, not on the phone: at normal size one phone point covers
         // about four Mac points, so two taps on neighbouring icons used to turn into a double-click on the second.
-        let count = clicks.register(at: macPoint(n), time: ProcessInfo.processInfo.systemUptime)
+        _ = clicks.register(at: macPoint(n), time: ProcessInfo.processInfo.systemUptime)
         session?.send(.click(.left, count: count))
         if UserDefaults.standard.bool(forKey: Prefs.haptics) { haptic.impactOccurred() }
     }
@@ -206,18 +237,24 @@ final class ClickGestureRecognizer: UIGestureRecognizer {
     private var start: CGPoint = .zero
     private var startTime: TimeInterval = 0
     private(set) var downPoint: CGPoint = .zero
+    /// Called the moment the finger comes down, with where it landed in the recognizer's view.
+    var onDown: ((CGPoint) -> Void)?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard touches.count == 1, numberOfTouches <= 1, let t = touches.first, let v = view else { state = .failed; return }
         start = t.location(in: v.window)
         downPoint = t.location(in: v)
         startTime = t.timestamp
+        onDown?(downPoint)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let t = touches.first, let v = view else { return }
         let p = t.location(in: v.window)
-        if hypot(p.x - start.x, p.y - start.y) > Self.slop { state = .failed }
+        let travel = hypot(p.x - start.x, p.y - start.y)
+        // A tap's roll is short and quick. Still moving 6 pt away after 0.12 s is a drag: give way to panning
+        // now rather than after the full slop, so panning a zoomed picture doesn't feel stuck.
+        if travel > Self.slop || (travel > 6 && t.timestamp - startTime > 0.12) { state = .failed }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
