@@ -6,6 +6,9 @@ import SwiftUI
 /// touching the trackpad or the screen, or stopping it on the Mac ends the job at once.
 @MainActor
 final class Autopilot: ObservableObject {
+    /// One Autopilot for the app, so the voice panel and Emma never drive the Mac at the same time.
+    static let shared = Autopilot()
+
     enum Phase: Equatable {
         case idle
         case working
@@ -28,6 +31,8 @@ final class Autopilot: ObservableObject {
         var steps: [String]
         var ok: Bool
         var seconds: Int
+        /// You stopped it yourself (Stop, "stop", or touching the Mac), rather than it finishing or giving up.
+        var byUser = false
     }
 
     static let maxSteps = 30
@@ -44,8 +49,11 @@ final class Autopilot: ObservableObject {
     var stepNumber: Int { max(steps.count, 1) }
     var stepTotal: Int { max(steps.count + upcoming.count, stepNumber) }
 
-    /// Called when a job ends, however it ends.
+    /// Called when a job ends, however it ends (unless the job was started with its own `onDone`).
     var onFinish: ((Outcome) -> Void)?
+    /// Who started the current job: Emma's jobs show in her chat, not the voice feed.
+    private(set) var startedByEmma = false
+    private var onDone: ((Outcome) -> Void)?
 
     private weak var session: SessionController?
     private var job: Task<Void, Never>?
@@ -54,8 +62,10 @@ final class Autopilot: ObservableObject {
     private var pillTimer: Task<Void, Never>?
     private var askToken = UUID()
 
-    func start(_ goal: String, on session: SessionController) {
+    func start(_ goal: String, on session: SessionController, byEmma: Bool = false, onDone: ((Outcome) -> Void)? = nil) {
         if isActive { end("Stopped for a new job", ok: false) }
+        self.startedByEmma = byEmma
+        self.onDone = onDone
         self.session = session
         self.goal = goal
         steps = []
@@ -76,7 +86,7 @@ final class Autopilot: ObservableObject {
 
     func stop(_ reason: String = "Stopped") {
         guard isActive else { return }
-        end(reason, ok: false)
+        end(reason, ok: false, byUser: true)
     }
 
     /// You touched the trackpad or the Mac's picture: you're driving now.
@@ -264,17 +274,19 @@ final class Autopilot: ObservableObject {
         if let i = steps.indices.last { steps[i].done = true }
     }
 
-    private func end(_ summary: String, ok: Bool) {
+    private func end(_ summary: String, ok: Bool, byUser: Bool = false) {
         guard isActive else { return }
         job?.cancel()
         job = nil
         let outcome = Outcome(goal: goal, summary: summary, steps: steps.filter(\.done).map(\.label), ok: ok,
-                              seconds: Int(Date().timeIntervalSince(startedAt)))
+                              seconds: Int(Date().timeIntervalSince(startedAt)), byUser: byUser)
         phase = .idle
         answer(.deny)
         upcoming = []
         pill(ok ? "done" : "off", summary)
-        onFinish?(outcome)
+        let done = onDone
+        onDone = nil
+        if let done { done(outcome) } else { onFinish?(outcome) }
     }
 
     /// The status pill on the Mac. A finished job's pill stays a moment, then goes.

@@ -19,6 +19,17 @@ struct GeekMessage: Codable, Identifiable, Equatable {
     var steps: [StepRun] = []
     var done = false
     var date = Date()
+    /// A job Emma offered to do on the Mac's screen with Autopilot, and how it went.
+    var job: ScreenJob?
+}
+
+/// Emma's hand-off to Autopilot: clicks in System Settings, Software Update or an app that no command can do.
+struct ScreenJob: Codable, Equatable {
+    enum Status: String, Codable { case offered, running, done, failed, declined }
+    var goal: String
+    var status: Status = .offered
+    var summary = ""
+    var steps: [String] = []
 }
 
 enum GeekSquadStore {
@@ -61,9 +72,17 @@ final class GeekSquadModel: ObservableObject {
     private var speechQueue: [String] = []
     private var speechTask: Task<Void, Never>?
 
+    let autopilot = Autopilot.shared
+
     init(session: SessionController) {
         self.session = session
-        self.messages = GeekSquadStore.load(session.mac.id)
+        var saved = GeekSquadStore.load(session.mac.id)
+        // A job that was running when the app last closed didn't finish.
+        for i in saved.indices where saved[i].job?.status == .running {
+            saved[i].job?.status = .failed
+            saved[i].job?.summary = "Interrupted when Desk closed"
+        }
+        self.messages = saved
         voiceDone.onDone = { [weak self] in Task { @MainActor in self?.playNext() } }
         synth.delegate = voiceDone
     }
@@ -75,9 +94,20 @@ final class GeekSquadModel: ObservableObject {
         return p.isEmpty ? nil : (m.id, p)
     }
 
-    var busy: Bool { thinking || messages.last?.steps.contains { $0.status == .running } == true }
+    /// A job Emma offered to do on the screen, waiting for the user's OK.
+    var pendingJob: (messageID: UUID, goal: String)? {
+        guard let m = messages.last, m.role == .assistant, let j = m.job, j.status == .offered else { return nil }
+        return (m.id, j.goal)
+    }
 
-    var canSend: Bool { !thinking && !messages.contains { $0.steps.contains { $0.status == .running } } }
+    var jobRunning: Bool { messages.contains { $0.job?.status == .running } }
+
+    /// The Mac can be driven by Autopilot (older Macs can't), so Emma may offer to do the clicking.
+    var canUseAutopilot: Bool { session.isConnected && session.welcome?.features?.contains("autopilot") == true }
+
+    var busy: Bool { thinking || jobRunning || messages.last?.steps.contains { $0.status == .running } == true }
+
+    var canSend: Bool { !thinking && !jobRunning && !messages.contains { $0.steps.contains { $0.status == .running } } }
 
     func newChat() {
         messages = []
@@ -107,7 +137,13 @@ final class GeekSquadModel: ObservableObject {
                 if !m.steps.isEmpty {
                     c += "\n\nCommands I proposed:\n" + m.steps.map { "- \($0.step.command)" }.joined(separator: "\n")
                 }
+                if let j = m.job { c += "\n\nJob I offered to do on the screen with Autopilot: \(j.goal)" }
                 turns.append(.init(role: "assistant", content: c))
+                if let j = m.job, j.status == .done || j.status == .failed {
+                    let did = j.steps.isEmpty ? "" : "\nSteps it took: " + j.steps.joined(separator: "; ")
+                    turns.append(.init(role: "user", content:
+                        "Autopilot \(j.status == .done ? "finished" : "didn't finish") the job: \(j.summary)\(did)\n(Look at the screenshot to check.)"))
+                }
                 let finished = m.steps.filter { $0.status != .pending && $0.status != .running }
                 if !finished.isEmpty {
                     let results = finished.map { r -> String in
@@ -136,7 +172,7 @@ final class GeekSquadModel: ObservableObject {
         do {
             let r = try await DeskAPI.shared.assist(deviceID: DeviceIdentity.id, messages: history(),
                                                     systemInfo: systemInfo.isEmpty ? "Mac not connected right now." : systemInfo,
-                                                    screenshotJPEG: shot, live: live,
+                                                    screenshotJPEG: shot, live: live, autopilot: canUseAutopilot,
                                                     accountToken: BillingStore.shared.accountToken)
             BillingStore.shared.noteEmmaMessage()
             var msg = GeekMessage(role: .assistant, text: r.reply, done: r.done)
@@ -144,6 +180,10 @@ final class GeekSquadModel: ObservableObject {
                 var run = StepRun(step: step)
                 if step.blocked == true { run.status = .rejected; run.output = "Blocked by Desk for safety." }
                 return run
+            }
+            if let goal = r.autopilot?.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty, r.steps.isEmpty,
+               canUseAutopilot {
+                msg.job = ScreenJob(goal: goal)
             }
             messages.append(msg)
             persist()
@@ -211,6 +251,50 @@ final class GeekSquadModel: ObservableObject {
         guard autoTurns < 8 else { return }
         autoTurns += 1
         await ask()
+    }
+
+    // MARK: Autopilot
+
+    /// The user said yes: Autopilot does the job on the Mac's screen, then Emma reads how it went and carries on.
+    func startJob(in messageID: UUID) {
+        guard let mi = messages.firstIndex(where: { $0.id == messageID }), let job = messages[mi].job,
+              job.status == .offered else { return }
+        guard session.isConnected else {
+            messages.append(GeekMessage(role: .error, text: "Connect to your Mac first, then try again."))
+            persist()
+            return
+        }
+        messages[mi].job?.status = .running
+        persist()
+        autopilot.start(job.goal, on: session, byEmma: true) { [weak self] outcome in
+            self?.jobFinished(messageID, outcome)
+        }
+    }
+
+    /// "I'll do it": Emma explains where to click instead.
+    func declineJob(in messageID: UUID) {
+        guard let mi = messages.firstIndex(where: { $0.id == messageID }), messages[mi].job?.status == .offered else { return }
+        messages[mi].job?.status = .declined
+        persist()
+        send("I'll do it myself. Tell me exactly where to click.")
+    }
+
+    func stopJob() { autopilot.stop() }
+
+    private func jobFinished(_ messageID: UUID, _ o: Autopilot.Outcome) {
+        guard let mi = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        messages[mi].job?.status = o.ok ? .done : .failed
+        messages[mi].job?.summary = o.summary
+        messages[mi].job?.steps = o.steps
+        persist()
+        // Emma checks the result and keeps going, unless you stopped it yourself.
+        guard !o.byUser, messages.last?.id == messageID, autoTurns < 8 else { return }
+        autoTurns += 1
+        Task {
+            // Let the Mac's picture catch up with the last click before Emma looks.
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            await ask()
+        }
     }
 
     private func index(_ stepID: UUID, _ messageID: UUID) -> (Int, Int)? {
@@ -519,6 +603,7 @@ extension GeekSquadModel {
 
     /// Beside the typing dots.
     var statusLine: String {
+        if jobRunning { return "Autopilot is working on your Mac" }
         if let last = messages.last, last.role == .assistant, last.steps.contains(where: { $0.status == .done }) {
             return "\(EmmaAvatar.name) is reading the results"
         }
@@ -688,6 +773,9 @@ private struct MessageView: View {
                     }
                 }
                 .padding(.leading, 36)
+                if let job = message.job {
+                    ScreenJobCard(job: job, messageID: message.id, model: model).padding(.leading, 36)
+                }
                 if message.done {
                     Label("\(EmmaAvatar.name) wrapped this one up", systemImage: "checkmark.seal.fill")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(DeskTheme.success)
@@ -873,5 +961,125 @@ private struct ApprovalCard: View {
             Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(tint).frame(width: 18)
             Text(text).font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Emma's hand-off to Autopilot, in her chat and on a call: the offer, the job while it runs, and how it went.
+struct ScreenJobCard: View {
+    let job: ScreenJob
+    let messageID: UUID
+    @ObservedObject var model: GeekSquadModel
+
+    var body: some View {
+        switch job.status {
+        case .offered:
+            VStack(alignment: .leading, spacing: 10) {
+                badge("Autopilot can do this for you")
+                Text(job.goal).font(.system(size: 16, weight: .medium)).foregroundStyle(DeskTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(EmmaAvatar.name) does the clicking on your Mac while you watch. It asks before anything final, and you can stop it any time.")
+                    .font(.system(size: 13)).foregroundStyle(DeskTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button { model.declineJob(in: messageID) } label: {
+                        Text("I\u{2019}ll do it").font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(DeskTheme.panelRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(DeskTheme.hairlineStrong))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    Button { model.startJob(in: messageID) } label: {
+                        Text("Do it for me").font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(DeskTheme.textPrimary, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(DeskTheme.background)
+                    .disabled(!model.canUseAutopilot)
+                }
+            }
+            .padding(14)
+            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeskTheme.geek.opacity(0.35)))
+        case .running:
+            RunningScreenJob(goal: job.goal, session: model.session, autopilot: model.autopilot)
+        case .done, .failed:
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: job.status == .done ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(job.status == .done ? DeskTheme.success : DeskTheme.warning)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(job.summary.isEmpty ? job.goal : job.summary).font(.system(size: 14)).foregroundStyle(DeskTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Autopilot · \(job.steps.count) step\(job.steps.count == 1 ? "" : "s")")
+                        .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairline))
+        case .declined:
+            Text("You\u{2019}re doing this one yourself").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+        }
+    }
+
+    private func badge(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            DeskDot(DeskTheme.geek, size: 7)
+            Text(text).font(DeskType.label).foregroundStyle(DeskTheme.geek)
+        }
+    }
+}
+
+/// The job while Autopilot works: the Mac's live picture, what it's doing now, its question when it needs you, and Stop.
+/// Kept separate so only this card redraws with every new frame.
+private struct RunningScreenJob: View {
+    let goal: String
+    @ObservedObject var session: SessionController
+    @ObservedObject var autopilot: Autopilot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                DeskDot(autopilot.isWaiting ? DeskTheme.dotYellow : DeskTheme.geek, size: 7)
+                Text(autopilot.isWaiting ? "Autopilot · needs you" : "Autopilot · step \(autopilot.stepNumber) of \(autopilot.stepTotal)")
+                    .font(DeskType.label).foregroundStyle(autopilot.isWaiting ? DeskTheme.dotYellow : DeskTheme.geek)
+                Spacer(minLength: 4)
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let s = max(0, Int(ctx.date.timeIntervalSince(autopilot.startedAt)))
+                    Text("\(s / 60):" + String(format: "%02d", s % 60))
+                        .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).monospacedDigit()
+                }
+            }
+            if let image = session.frame {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder((autopilot.isWaiting ? DeskTheme.dotYellow : DeskTheme.geek).opacity(0.6), lineWidth: 1.5))
+                    .frame(maxHeight: 200)
+                    .accessibilityLabel("Your Mac's screen")
+            }
+            Text(autopilot.isActive ? (autopilot.steps.last?.label ?? "Looking at the screen\u{2026}") : "Starting\u{2026}")
+                .font(.system(size: 15, weight: .medium)).foregroundStyle(DeskTheme.textPrimary)
+                .lineLimit(2)
+            if case .waiting(let question, let detail, let since) = autopilot.phase {
+                AutopilotQuestion(question: question, detail: detail, since: since, autopilot: autopilot)
+            }
+            Button { autopilot.stop() } label: {
+                Label("Stop Autopilot", systemImage: "stop.fill").font(.system(size: 15, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(DeskTheme.danger.opacity(0.15), in: Capsule())
+                    .overlay(Capsule().strokeBorder(DeskTheme.danger.opacity(0.5)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(DeskTheme.danger)
+        }
+        .padding(14)
+        .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeskTheme.geek.opacity(0.35)))
     }
 }

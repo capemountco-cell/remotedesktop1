@@ -65,11 +65,13 @@ final class EmmaCall: ObservableObject {
     }
 
     func allow() {
+        if let j = model.pendingJob { model.startJob(in: j.messageID); return }
         guard let p = model.pendingApproval else { return }
         Task { await model.runAll(in: p.messageID) }
     }
 
     func decline() {
+        if let j = model.pendingJob { model.declineJob(in: j.messageID); return }
         guard let p = model.pendingApproval else { return }
         for s in p.steps { model.skip(stepID: s.id, in: p.messageID) }
         model.send("No, let's not do that right now.")
@@ -79,7 +81,7 @@ final class EmmaCall: ObservableObject {
         guard active else { return }
         let next: Phase = model.speaking ? .speaking
             : model.busy ? .thinking
-            : model.pendingApproval != nil ? .approval : .listening
+            : model.pendingApproval != nil || model.pendingJob != nil ? .approval : .listening
         if next != phase { phase = next }
         let micOn = (next == .listening || next == .approval) && !muted && dictation.problem == nil
         if micOn {
@@ -91,7 +93,7 @@ final class EmmaCall: ObservableObject {
 
     private func heard(_ phrase: String) {
         youSaid = phrase
-        if model.pendingApproval != nil, let yes = VoiceReply.parse(phrase) {
+        if model.pendingApproval != nil || model.pendingJob != nil, let yes = VoiceReply.parse(phrase) {
             dictation.cancel()
             if yes { allow() } else { decline() }
             return
@@ -148,8 +150,12 @@ private struct CallScreen: View {
             Spacer(minLength: 12)
             if let problem = dictation.problem {
                 problemCard(problem)
+            } else if call.phase == .approval, let j = model.pendingJob, let job = model.messages.last?.job {
+                ScreenJobCard(job: job, messageID: j.messageID, model: model)
             } else if call.phase == .approval, let p = model.pendingApproval {
                 approvalCard(p.steps)
+            } else if let m = model.messages.last(where: { $0.job?.status == .running }), let job = m.job {
+                ScreenJobCard(job: job, messageID: m.id, model: model)
             } else {
                 caption
             }
@@ -231,7 +237,9 @@ private struct CallScreen: View {
         switch call.phase {
         case .speaking: return "Speaking… tap her to interrupt"
         case .thinking: return model.statusLine
-        case .approval: return call.muted ? "Muted" : "Say “yes” or tap Allow"
+        case .approval:
+            if call.muted { return "Muted" }
+            return model.pendingJob != nil ? "Say “yes” and Autopilot does it" : "Say “yes” or tap Allow"
         case .listening:
             if call.muted { return "Muted" }
             return dictation.transcript.isEmpty ? "Listening…" : "Hearing you…"

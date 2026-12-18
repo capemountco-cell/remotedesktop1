@@ -227,6 +227,25 @@ Rules:
 - Step purposes are short plain-English actions starting with a verb ("Check for updates", "Install macOS 26.7.3").
 - Set done=true when the issue is solved or needs hands-on/hardware help, and say what to do next.`;
 
+// Only for apps that can run Autopilot (they send autopilot: true); older apps never see the field.
+const ASSIST_AUTOPILOT_FIELD = {
+  type: "string",
+  description:
+    "A job for Autopilot to do on the Mac's screen by clicking and typing, as one clear instruction. Empty when none.",
+};
+
+const ASSIST_AUTOPILOT = `You can also hand a job to Autopilot, which does it on the Mac's screen by looking, clicking and typing.
+When a fix needs GUI steps (System Settings panes, Software Update's buttons, an app's menus or preferences, Finder, a
+website), put the job in "autopilot" instead of telling the user where to click, and say in "reply" that you can do it for
+them. Write it as one clear instruction with the exact place and the end state, for example "Open System Settings >
+General > Software Update and click Update Now for macOS 26.2" or "In System Settings > Wi-Fi, turn Wi-Fi off, wait 5
+seconds, then turn it back on".
+- The user taps to allow it, and its result comes back to you as the next message; then carry on from what it found.
+- Prefer shell commands when one does the job reliably; use Autopilot for what only the screen can do.
+- Don't propose shell steps in the same turn as an Autopilot job.
+- Autopilot never types passwords: if the job will hit a password prompt, say the user will type it when asked.
+- Not for erasing disks, security or privacy settings, passwords or keychains, or anything the user didn't ask for.`;
+
 const LIVE_SYSTEM = `You are on a live voice call with the user. "spoken" is read aloud in your voice, so make it sound like
 natural speech: one or two short sentences, contractions, no lists, no symbols, no file paths or commands read out.
 Walk them through one thing at a time and end with what happens next or a quick question.
@@ -235,6 +254,13 @@ at your memory and disk."). Only for changes (low, medium or high risk) say in p
 them to say yes or tap Allow.
 When you need them to click something on the Mac, describe exactly where, then wait for them to say they've done it.
 "reply" is shown as a caption: keep it close to what you say.`;
+
+function withAutopilotField(schema: typeof ASSIST_SCHEMA) {
+  const copy = JSON.parse(JSON.stringify(schema));
+  copy.schema.properties.autopilot = ASSIST_AUTOPILOT_FIELD;
+  copy.schema.required = [...copy.schema.required, "autopilot"];
+  return copy;
+}
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -264,8 +290,11 @@ async function assist(b: Record<string, unknown>) {
   if (!history.length) return json({ error: "no_messages" }, 400);
 
   const system = String(b.system_info ?? "").slice(0, 6000);
+  const canAutopilot = b.autopilot === true;
+  const schema = canAutopilot ? withAutopilotField(ASSIST_SCHEMA) : ASSIST_SCHEMA;
   const messages: unknown[] = [
     { role: "system", content: ASSIST_SYSTEM },
+    ...(canAutopilot ? [{ role: "system", content: ASSIST_AUTOPILOT }] : []),
     ...(b.live === true ? [{ role: "system", content: LIVE_SYSTEM }] : []),
     {
       role: "system",
@@ -292,7 +321,7 @@ async function assist(b: Record<string, unknown>) {
         model,
         temperature: 0.2,
         max_tokens: 1200,
-        response_format: { type: "json_schema", json_schema: ASSIST_SCHEMA },
+        response_format: { type: "json_schema", json_schema: schema },
         messages,
       }),
     });
@@ -308,6 +337,11 @@ async function assist(b: Record<string, unknown>) {
   const content = JSON.parse(text)?.choices?.[0]?.message?.content ?? "";
   const parsed = JSON.parse(content);
   parsed.steps = (parsed.steps ?? []).map((s: Record<string, unknown>) => guardStep(s));
+  if (canAutopilot) {
+    parsed.autopilot = String(parsed.autopilot ?? "").trim().slice(0, 400);
+    // One thing at a time: a screen job waits until any commands in the same answer are resolved, so drop it.
+    if (parsed.autopilot && parsed.steps.length) parsed.autopilot = "";
+  }
   return json({ result: parsed, model });
 }
 

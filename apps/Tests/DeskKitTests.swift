@@ -85,6 +85,14 @@ final class FramingTests: XCTestCase {
         XCTAssertEqual(step.plan.count, 3)
     }
 
+    func testEmmaReplyWithAndWithoutAutopilot() throws {
+        let old = #"{"reply":"Hi","spoken":"Hi","steps":[],"done":false}"#
+        XCTAssertNil(try JSONDecoder().decode(DeskAPI.AssistResult.self, from: Data(old.utf8)).autopilot)
+        let new = #"{"reply":"I can do it","spoken":"","steps":[],"done":false,"autopilot":"Open System Settings > Wi-Fi"}"#
+        XCTAssertEqual(try JSONDecoder().decode(DeskAPI.AssistResult.self, from: Data(new.utf8)).autopilot,
+                       "Open System Settings > Wi-Fi")
+    }
+
     func testStreamSettingsClamped() {
         let s = StreamSettings(quality: 5, maxDimension: 10, fps: 500).clamped
         XCTAssertEqual(s.quality, 0.95)

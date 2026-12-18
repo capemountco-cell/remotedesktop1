@@ -41,7 +41,7 @@ final class VoiceTyper: ObservableObject {
     private weak var session: SessionController?
     private var chain: Task<Void, Never>?
     /// Jobs with several steps that need the screen ("find flights to Lisbon in March").
-    let autopilot = Autopilot()
+    let autopilot = Autopilot.shared
 
     init() {
         autopilot.onFinish = { [weak self] o in
@@ -790,7 +790,7 @@ private struct AutopilotCard: View {
 }
 
 /// Autopilot's question before something it can't undo. Nothing happens without a yes, and no answer in a minute is a no.
-private struct AutopilotQuestion: View {
+struct AutopilotQuestion: View {
     let question: String
     let detail: String
     let since: Date
@@ -835,7 +835,7 @@ private struct AutopilotQuestion: View {
 }
 
 /// While Autopilot works the big button stops it.
-private struct AutopilotStopButton: View {
+struct AutopilotStopButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {

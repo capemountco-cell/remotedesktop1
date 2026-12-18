@@ -92,6 +92,8 @@ public final class DeskAPI {
         public let spoken: String
         public let steps: [AssistStep]
         public let done: Bool
+        /// A job Emma wants Autopilot to do on the Mac's screen; nil or empty when none (and from older servers).
+        public var autopilot: String? = nil
     }
 
     private struct AssistResponse: Decodable { let result: AssistResult }
@@ -103,7 +105,7 @@ public final class DeskAPI {
     }
 
     public func assist(deviceID: String, messages: [ChatTurn], systemInfo: String, screenshotJPEG: Data?, live: Bool = false,
-                       accountToken: String? = nil) async throws -> AssistResult {
+                       autopilot: Bool = false, accountToken: String? = nil) async throws -> AssistResult {
         var body: [String: Any] = [
             "action": "assist",
             "device_id": deviceID,
@@ -112,6 +114,7 @@ public final class DeskAPI {
         ]
         if let shot = screenshotJPEG { body["screenshot_jpeg"] = shot.base64EncodedString() }
         if live { body["live"] = true }
+        if autopilot { body["autopilot"] = true }
         if let accountToken { body["token"] = accountToken }
         return try await call(body, as: AssistResponse.self, timeout: 90).result
     }
