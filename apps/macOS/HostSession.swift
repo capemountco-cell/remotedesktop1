@@ -44,6 +44,7 @@ final class HostSession: ObservableObject, Identifiable {
             guard let self else { return }
             // A drag in progress when the phone went away would leave the Mac's button held down.
             self.link.queue.async { self.injector.releaseAll() }
+            Task { @MainActor in AutopilotOverlay.shared.hide() }
             Task { await self.streamer.stop() }
             DispatchQueue.main.async {
                 self.stopWatchingApps()
@@ -84,7 +85,8 @@ final class HostSession: ObservableObject, Identifiable {
             let welcome = Welcome(hostName: MacSystem.hostName, deskID: host.deskID, macModel: MacSystem.model,
                                   osVersion: MacSystem.osVersion, appVersion: MacSystem.appVersion, deviceKey: key,
                                   displays: displays, activeDisplayID: active, macAddress: MacSystem.primaryMACAddress(),
-                                  aiCommandsAllowed: host.allowAICommands, streamSettings: settings)
+                                  aiCommandsAllowed: host.allowAICommands, streamSettings: settings,
+                                  features: ["autopilot"])
             link.send(.welcome(welcome))
             await MainActor.run { self.startWatchingApps() }
             if !ScreenStreamer.hasPermission {
@@ -191,6 +193,13 @@ final class HostSession: ObservableObject, Identifiable {
         case .keyTap(let code, let mods): injector.tap(code, modifiers: mods)
         case .media(let k): DispatchQueue.main.async { self.injector.media(k) }
         case .typeText(let t): injector.type(t)
+        case .autopilot(let state, let text):
+            let display = injector.displayID
+            Task { @MainActor in
+                AutopilotOverlay.shared.show(state: state, text: text, device: self.deviceName, display: display) { [weak self] in
+                    self?.link.send(.autopilotStop)
+                }
+            }
         case .setStreamSettings(let s):
             settings = s.clamped
             streamer.update(settings: settings)

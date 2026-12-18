@@ -10,6 +10,19 @@ final class InputInjector {
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
+    /// Stamped on every event Desk posts, so the Mac can tell Desk's input from a person at the Mac
+    /// (Autopilot stops when someone there moves the mouse or presses Esc twice).
+    static let marker: Int64 = 0x4445_534B // "DESK"
+
+    /// When Desk last posted an event (system uptime).
+    static var lastPostTime: TimeInterval = 0
+
+    private func post(_ e: CGEvent) {
+        Self.lastPostTime = ProcessInfo.processInfo.systemUptime
+        e.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+        e.post(tap: .cghidEventTap)
+    }
+
     static func requestTrust() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
@@ -69,7 +82,7 @@ final class InputInjector {
         lastPost = (p, ProcessInfo.processInfo.systemUptime)
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { return }
         e.flags = cgFlags(heldModifiers)
-        e.post(tap: .cghidEventTap)
+        post(e)
     }
 
     private func types(for b: MouseButton) -> (down: CGEventType, up: CGEventType, button: CGMouseButton) {
@@ -86,7 +99,7 @@ final class InputInjector {
         guard let e = CGEvent(mouseEventSource: source, mouseType: down ? t.down : t.up,
                               mouseCursorPosition: location, mouseButton: t.button) else { return }
         e.flags = cgFlags(heldModifiers)
-        e.post(tap: .cghidEventTap)
+        post(e)
     }
 
     /// count = 2 on the second click of a double click, so macOS sees a real double click.
@@ -101,7 +114,7 @@ final class InputInjector {
             guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: t.button) else { continue }
             e.setIntegerValueField(.mouseEventClickState, value: Int64(max(1, min(count, 3))))
             e.flags = cgFlags(heldModifiers)
-            e.post(tap: .cghidEventTap)
+            post(e)
             // Some apps drop a press and release that arrive in the same instant.
             if type == t.down { usleep(12_000) }
         }
@@ -110,7 +123,7 @@ final class InputInjector {
     func scroll(dx: Double, dy: Double) {
         guard let e = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
                               wheel1: Int32(dy.rounded()), wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
-        e.post(tap: .cghidEventTap)
+        post(e)
     }
 
     // MARK: Keyboard
@@ -124,12 +137,12 @@ final class InputInjector {
             e.type = .flagsChanged
             e.setIntegerValueField(.keyboardEventKeycode, value: Int64(code))
             e.flags = cgFlags(heldModifiers)
-            e.post(tap: .cghidEventTap)
+            post(e)
             return
         }
         guard let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
         e.flags = cgFlags(heldModifiers.union(modifiers), forKey: code)
-        e.post(tap: .cghidEventTap)
+        post(e)
     }
 
     func tap(_ code: UInt16, modifiers: KeyModifiers) {
@@ -155,7 +168,7 @@ final class InputInjector {
         e.type = .flagsChanged
         e.setIntegerValueField(.keyboardEventKeycode, value: Int64(code))
         e.flags = cgFlags(flags.union(heldModifiers))
-        e.post(tap: .cghidEventTap)
+        post(e)
     }
 
     func type(_ text: String) {
@@ -169,7 +182,7 @@ final class InputInjector {
                 chunk.withUnsafeBufferPointer { buf in
                     e.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: buf.baseAddress)
                 }
-                e.post(tap: .cghidEventTap)
+                post(e)
             }
             i += 16
             usleep(2000)

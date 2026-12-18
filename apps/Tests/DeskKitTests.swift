@@ -49,11 +49,40 @@ final class FramingTests: XCTestCase {
             .welcome(Welcome(hostName: "Studio", deskID: "123456782", macModel: "Mac14,13", osVersion: "macOS 15.1",
                              appVersion: "1.0", deviceKey: Data([9, 9]), displays: [], activeDisplayID: 1,
                              macAddress: "aa:bb:cc:dd:ee:ff", aiCommandsAllowed: true, streamSettings: StreamSettings())),
+            .welcome(Welcome(hostName: "Studio", deskID: "123456782", macModel: "Mac14,13", osVersion: "macOS 15.1",
+                             appVersion: "1.0", deviceKey: Data([9, 9]), displays: [], activeDisplayID: 1,
+                             macAddress: nil, aiCommandsAllowed: false, streamSettings: StreamSettings(),
+                             features: ["autopilot"])),
+            .autopilot(state: "working", text: "Opening Safari"),
+            .autopilotStop,
         ]
         for m in messages {
             let decoded = try Envelope.decode(try Envelope.control(m).encode())
             XCTAssertEqual(decoded, .control(m))
         }
+    }
+
+    func testOlderMacWelcomeHasNoFeatures() throws {
+        // A Mac from before Autopilot sends no `features`; the phone must still decode it and keep Autopilot off.
+        let w = Welcome(hostName: "Studio", deskID: "123456782", macModel: "Mac14,13", osVersion: "macOS 15.1",
+                        appVersion: "1.0", deviceKey: Data([9, 9]), displays: [], activeDisplayID: 1,
+                        macAddress: nil, aiCommandsAllowed: true, streamSettings: StreamSettings())
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as! [String: Any]
+        json.removeValue(forKey: "features")
+        let decoded = try JSONDecoder().decode(Welcome.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(decoded.features)
+    }
+
+    func testAutopilotStepDecodes() throws {
+        let json = #"""
+        {"status":"confirm","label":"Click Send","plan":["Open Mail","Write","Send"],
+         "action":{"type":"click","x":512,"y":880,"text":"","amount":0},
+         "question":"Send the email to Sam?","detail":"","summary":""}
+        """#
+        let step = try JSONDecoder().decode(DeskAPI.AutopilotStep.self, from: Data(json.utf8))
+        XCTAssertEqual(step.status, "confirm")
+        XCTAssertEqual(step.action, DeskAPI.AutopilotAction(type: "click", x: 512, y: 880))
+        XCTAssertEqual(step.plan.count, 3)
     }
 
     func testStreamSettingsClamped() {

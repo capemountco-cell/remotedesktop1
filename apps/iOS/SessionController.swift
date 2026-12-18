@@ -41,6 +41,12 @@ final class SessionController: ObservableObject {
     enum Failure { case lost, unreachable, notPaired, other }
 
     private(set) var lastJPEG: Data?
+    /// How many screen pictures have arrived, so Autopilot can wait for one taken after its last action.
+    private(set) var frameCount = 0
+    /// The Mac stopped Autopilot (its Stop button, Esc twice, or the mouse moving).
+    var onAutopilotStop: (() -> Void)?
+    /// You touched the trackpad or the Mac's picture: Autopilot hands control back.
+    var onUserTouch: (() -> Void)?
     private var link: DeskLink?
     private let decodeQueue = DispatchQueue(label: "desk.decode", qos: .userInteractive)
     private var meter = RateMeter()
@@ -196,6 +202,7 @@ final class SessionController: ObservableObject {
                 let fps = self.meter.fps(now: now), kbps = self.meter.kilobitsPerSecond(now: now)
                 DispatchQueue.main.async {
                     self.lastJPEG = f.jpeg
+                    self.frameCount &+= 1
                     if let image { self.frame = image; self.screenHint = nil }
                     let size = CGSize(width: Int(f.width), height: Int(f.height))
                     if size != self.frameSize { self.frameSize = size }
@@ -254,6 +261,8 @@ final class SessionController: ObservableObject {
             w.forEach { $0.resume(returning: f) }
         case .actionDone(let id, let ok, let detail):
             resumeAction(id, ok: ok, detail: detail)
+        case .autopilotStop:
+            onAutopilotStop?()
         case .pong(let t):
             latencyMs = Int((ProcessInfo.processInfo.systemUptime - t) * 1000)
         default: break
@@ -308,6 +317,12 @@ final class SessionController: ObservableObject {
     }
 
     func keyTap(_ code: UInt16, _ mods: KeyModifiers = []) { send(.keyTap(code: code, modifiers: mods)) }
+
+    /// Shows Autopilot's state on the Mac, when the Mac's Desk is new enough to show it.
+    func autopilotStatus(_ state: String, _ text: String) {
+        guard welcome?.features?.contains("autopilot") == true else { return }
+        send(.autopilot(state: state, text: String(text.prefix(160))))
+    }
 
     func applyQualityPreset() {
         let i = UserDefaults.standard.integer(forKey: Prefs.qualityPreset)

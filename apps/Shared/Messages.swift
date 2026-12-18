@@ -105,9 +105,13 @@ public struct Welcome: Codable, Equatable {
     public var macAddress: String?
     public var aiCommandsAllowed: Bool
     public var streamSettings: StreamSettings
+    /// What this Mac app understands beyond the basics, such as "autopilot". Older Macs send none, so the phone
+    /// never sends them a message they can't read (an unknown message ends the session).
+    public var features: [String]?
     public init(hostName: String, deskID: String, macModel: String, osVersion: String, appVersion: String,
                 deviceKey: Data?, displays: [DisplayInfo], activeDisplayID: UInt32, macAddress: String?,
-                aiCommandsAllowed: Bool, streamSettings: StreamSettings) {
+                aiCommandsAllowed: Bool, streamSettings: StreamSettings, features: [String]? = nil) {
+        self.features = features
         self.hostName = hostName; self.deskID = deskID; self.macModel = macModel; self.osVersion = osVersion
         self.appVersion = appVersion; self.deviceKey = deviceKey; self.displays = displays
         self.activeDisplayID = activeDisplayID; self.macAddress = macAddress
@@ -162,6 +166,8 @@ public enum ControlMessage: Codable, Equatable {
     case pong(t: Double)
     case focus(FocusInfo)
     case actionDone(id: String, ok: Bool, detail: String)
+    /// Someone at the Mac stopped Autopilot (its Stop button, Esc twice, or moving the mouse).
+    case autopilotStop
 
     // Client -> host
     case frameAck(seq: UInt32)
@@ -188,6 +194,8 @@ public enum ControlMessage: Codable, Equatable {
     case ping(t: Double)
     case focusRequest
     case perform(id: String, action: MacAction)
+    /// Autopilot's state for the pill on the Mac: "working", "waiting", "done" or "off". Only to Macs with the feature.
+    case autopilot(state: String, text: String)
     case bye
 }
 

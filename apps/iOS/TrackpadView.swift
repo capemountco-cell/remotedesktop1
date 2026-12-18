@@ -142,6 +142,12 @@ final class TrackpadSurface: UIView, UIGestureRecognizerDelegate {
         feedback(tapFeedback)
     }
 
+    /// Any touch on the trackpad means you're driving: Autopilot stops.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        session?.onUserTouch?()
+    }
+
     /// Whether this touch has pressed the Mac's button, so the release is sent exactly once.
     private var pressed = false
 

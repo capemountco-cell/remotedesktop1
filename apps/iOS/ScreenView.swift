@@ -140,6 +140,7 @@ final class ScreenSurface: UIView, UIScrollViewDelegate {
     /// it has seen it arrive) when the finger lifts and the click is sent. Not for the second tap of a double
     /// click: that one must land exactly where the first did.
     private func aim(at pointInImage: CGPoint) {
+        session?.onUserTouch?()
         guard let n = normalized(point: pointInImage) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if clicks.peek(at: macPoint(n), time: now) > 1 { return }

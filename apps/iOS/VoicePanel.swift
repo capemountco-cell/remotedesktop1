@@ -6,6 +6,8 @@ struct VoiceEntry: Identifiable, Equatable {
         case typed(where: String)
         case action(previousBundleID: String)
         case failed
+        /// An Autopilot job: the steps it did, how long it took, and whether it finished.
+        case autopilot(steps: [String], seconds: Int, ok: Bool)
     }
     let id = UUID()
     var kind: Kind
@@ -38,6 +40,15 @@ final class VoiceTyper: ObservableObject {
     }
     private weak var session: SessionController?
     private var chain: Task<Void, Never>?
+    /// Jobs with several steps that need the screen ("find flights to Lisbon in March").
+    let autopilot = Autopilot()
+
+    init() {
+        autopilot.onFinish = { [weak self] o in
+            self?.add(VoiceEntry(kind: .autopilot(steps: o.steps, seconds: o.seconds, ok: o.ok), title: o.summary,
+                                 said: o.goal, symbol: o.ok ? "sparkles" : "exclamationmark.triangle"))
+        }
+    }
 
     var lastTyped: String? { typed.last == "\n" ? nil : typed.last }
 
@@ -68,6 +79,9 @@ final class VoiceTyper: ObservableObject {
         case .newLine: newLine(); return
         case .deleteLast: undoPhrase(); return
         case .type(let text):
+            // While Autopilot works, the mic is for steering it, not for typing.
+            if autopilot.isActive { steer(text); return }
+            if let job = Self.autopilotJob(text), let session { prompt = nil; autopilot.start(job, on: session); return }
             guard smart, let session else { typeWords(text, said: text); return }
             prompt = nil
             pending = text
@@ -83,8 +97,40 @@ final class VoiceTyper: ObservableObject {
         }
     }
 
+    /// "Stop", "yes, send it", or a change to the job while Autopilot runs.
+    private func steer(_ phrase: String) {
+        let words = phrase.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        let stop = ["stop", "stop it", "cancel", "stop autopilot", "never mind", "nevermind", "abort", "halt"]
+        let yes = ["yes", "yeah", "yep", "ok", "okay", "sure", "do it", "go ahead", "send it", "send", "confirm", "yes send it"]
+        let no = ["no", "nope", "don't", "do not", "don't send", "don't send it", "skip"]
+        if stop.contains(words) { autopilot.stop(); return }
+        if autopilot.isWaiting {
+            if yes.contains(words) { autopilot.answer(.allow) } else if no.contains(words) { autopilot.answer(.deny) }
+            return
+        }
+        autopilot.change(phrase)
+    }
+
+    /// "Autopilot, …" always starts a job, without asking the server.
+    static func autopilotJob(_ phrase: String) -> String? {
+        let t = phrase.trimmingCharacters(in: .whitespaces)
+        guard t.lowercased().hasPrefix("autopilot") else { return nil }
+        let job = t.dropFirst("autopilot".count).trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        return job.isEmpty ? nil : job
+    }
+
+    /// Asks Autopilot to put things back the way they were before a job.
+    func undo(_ entry: VoiceEntry) {
+        guard case .autopilot(let steps, _, _) = entry.kind, let session else { return }
+        let done = steps.isEmpty ? "" : " Steps it took: " + steps.joined(separator: "; ") + "."
+        autopilot.start("Undo this earlier job, putting things back how they were: \"\(entry.said)\".\(done)", on: session)
+    }
+
     private func carryOut(_ intent: VoiceIntent, said: String, focus: FocusInfo?) async {
         switch intent.kind {
+        case .autopilot:
+            guard let session else { return }
+            autopilot.start(intent.text.isEmpty ? said : intent.text, on: session)
         case .type:
             let words = intent.text.isEmpty ? said : intent.text
             if focus?.textField == false {
@@ -251,6 +297,7 @@ final class VoiceTyper: ObservableObject {
             case .typed(let w): return "typed in \(w.isEmpty ? "the front app" : w): \(e.title.suffix(120))"
             case .action: return "did \(e.title) (said \"\(e.said)\")"
             case .failed: return "failed: \(e.title)"
+            case .autopilot: return "Autopilot: \(e.title) (asked \"\(e.said)\")"
             }
         }
     }
@@ -261,6 +308,7 @@ struct VoicePanel: View {
     @ObservedObject var session: SessionController
     @ObservedObject var voice: VoiceTyper
     @ObservedObject var dictation: Dictation
+    @ObservedObject var autopilot: Autopilot
     let onKeyboard: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     var compact = false
@@ -269,6 +317,7 @@ struct VoicePanel: View {
         self.session = session
         self.voice = voice
         self.dictation = voice.dictation
+        self.autopilot = voice.autopilot
         self.compact = compact
         self.onKeyboard = onKeyboard
     }
@@ -278,7 +327,7 @@ struct VoicePanel: View {
             if let problem = dictation.problem {
                 ProblemCard(problem: problem, onSettings: dictation.openSettings, onRetry: { voice.start(session) })
             } else {
-                FeedCard(session: session, voice: voice, dictation: dictation)
+                FeedCard(session: session, voice: voice, dictation: dictation, autopilot: autopilot)
             }
             controls
         }
@@ -289,7 +338,7 @@ struct VoicePanel: View {
         .task {
             // Keep "In front:" current while the panel is open.
             while !Task.isCancelled {
-                if voice.smart && voice.pending == nil { _ = await session.refreshFocus() }
+                if voice.smart && voice.pending == nil && !autopilot.isActive { _ = await session.refreshFocus() }
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
             }
         }
@@ -301,7 +350,11 @@ struct VoicePanel: View {
             VoiceKey(symbol: "arrow.uturn.backward", label: "Delete last phrase", action: voice.undoPhrase)
                 .disabled(voice.typed.isEmpty)
             Spacer(minLength: 4)
-            MicButton(listening: dictation.isListening, level: dictation.level) { voice.toggle(session) }
+            if autopilot.isActive {
+                AutopilotStopButton { autopilot.stop() }
+            } else {
+                MicButton(listening: dictation.isListening, level: dictation.level) { voice.toggle(session) }
+            }
             Spacer(minLength: 4)
             VoiceKey(symbol: "return", label: "Return", action: voice.newLine)
             VoiceKey(symbol: "keyboard", label: "Switch to keyboard", action: onKeyboard)
@@ -314,14 +367,26 @@ private struct FeedCard: View {
     @ObservedObject var session: SessionController
     @ObservedObject var voice: VoiceTyper
     @ObservedObject var dictation: Dictation
+    @ObservedObject var autopilot: Autopilot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                DeskDot(dictation.isListening ? DeskTheme.danger : DeskTheme.textTertiary, size: 8)
-                Text(status).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
-                Spacer(minLength: 4)
-                ModeSwitch(smart: $voice.smart)
+                if autopilot.isActive {
+                    DeskDot(autopilot.isWaiting ? DeskTheme.dotYellow : DeskTheme.geek, size: 8)
+                    Text(autopilot.isWaiting ? "Autopilot · needs you" : "Autopilot · step \(autopilot.stepNumber) of \(autopilot.stepTotal)")
+                        .font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
+                    Spacer(minLength: 4)
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(Self.clock(ctx.date.timeIntervalSince(autopilot.startedAt)))
+                            .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).monospacedDigit()
+                    }
+                } else {
+                    DeskDot(dictation.isListening ? DeskTheme.danger : DeskTheme.textTertiary, size: 8)
+                    Text(status).font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary)
+                    Spacer(minLength: 4)
+                    ModeSwitch(smart: $voice.smart)
+                }
             }
             .frame(minHeight: DeskTheme.minTouch)
             if voice.smart, let f = session.focus, !f.appName.isEmpty {
@@ -338,7 +403,10 @@ private struct FeedCard: View {
                         }
                         ForEach(Array(voice.entries.enumerated()), id: \.element.id) { i, e in
                             if i > 0 { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
-                            EntryRow(entry: e) { voice.typeInstead(e) }
+                            EntryRow(entry: e, onTypeInstead: { voice.typeInstead(e) }, onUndo: { voice.undo(e) })
+                        }
+                        if autopilot.isActive {
+                            AutopilotCard(autopilot: autopilot).padding(.top, voice.entries.isEmpty ? 0 : 8)
                         }
                         if let p = voice.pending {
                             LiveText(text: p, note: "Working out what you mean…", spinning: true)
@@ -357,6 +425,8 @@ private struct FeedCard: View {
                 .onChange(of: voice.entries) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
                 .onChange(of: voice.prompt) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
                 .onChange(of: voice.pending) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+                .onChange(of: autopilot.steps) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                .onChange(of: autopilot.phase) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
         }
         // Top inset so the Smart / Type only switch sits as far from the top edge as from the right.
@@ -364,6 +434,11 @@ private struct FeedCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).strokeBorder(DeskTheme.hairline))
+    }
+
+    static func clock(_ t: TimeInterval) -> String {
+        let s = max(0, Int(t))
+        return "\(s / 60):" + String(format: "%02d", s % 60)
     }
 
     private var status: String {
@@ -414,17 +489,27 @@ private struct Hint: View {
                 .padding(.vertical, 8)
             let examples: [(String, String)] = smart
                 ? [("Open Safari", "opens the app"), ("New tab", "presses ⌘T"),
-                   ("Search Google for flights to Lisbon", "does it"), ("Type: open the door", "types the words")]
+                   ("Find flights to Lisbon in March", "Autopilot"), ("Type: open the door", "types the words")]
                 : [("New line", "presses Return"), ("Scratch that", "deletes the last phrase")]
             ForEach(Array(examples.enumerated()), id: \.offset) { i, ex in
                 if i > 0 { Rectangle().fill(DeskTheme.hairline).frame(height: 1) }
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("“\(ex.0)”").foregroundStyle(DeskTheme.textPrimary)
                     Spacer(minLength: 8)
-                    Text(ex.1).foregroundStyle(DeskTheme.textSecondary)
+                    if ex.1 == "Autopilot" {
+                        HStack(spacing: 6) { DeskDot(DeskTheme.geek, size: 7); Text("Autopilot").foregroundStyle(DeskTheme.geek) }
+                    } else {
+                        Text(ex.1).foregroundStyle(DeskTheme.textSecondary)
+                    }
                 }
                 .font(.system(size: 15))
                 .padding(.vertical, 10)
+            }
+            if smart {
+                Text("Jobs with several steps go to Autopilot. It watches the screen and does each one.")
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
             }
         }
     }
@@ -433,6 +518,7 @@ private struct Hint: View {
 private struct EntryRow: View {
     let entry: VoiceEntry
     let onTypeInstead: () -> Void
+    let onUndo: () -> Void
 
     var body: some View {
         HStack(alignment: isTyped ? .top : .center, spacing: 12) {
@@ -456,10 +542,26 @@ private struct EntryRow: View {
                                 .accessibilityLabel("Done")
                         }
                     }
-                    Text("“\(entry.said)”").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(2)
+                    if case .autopilot(let steps, let seconds, _) = entry.kind {
+                        Text("Autopilot · \(steps.count) step\(steps.count == 1 ? "" : "s") · \(FeedCard.clock(TimeInterval(seconds)))")
+                            .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                        ForEach(Array(steps.suffix(6).enumerated()), id: \.offset) { i, step in
+                            Text("\(i + 1)  \(step)").font(DeskType.meta).foregroundStyle(DeskTheme.textSecondary).lineLimit(1)
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        Text("“\(entry.said)”").font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary).lineLimit(2)
+                    }
                 }
             }
             Spacer(minLength: 4)
+            if case .autopilot(let steps, _, _) = entry.kind, !steps.isEmpty {
+                Button("Undo", action: onUndo)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(DeskTheme.textPrimary)
+                    .frame(minHeight: DeskTheme.minTouch)
+                    .accessibilityHint("Asks Autopilot to put things back")
+            }
             if case .action = entry.kind {
                 Button("Type it instead", action: onTypeInstead)
                     .font(.system(size: 14, weight: .medium))
@@ -471,7 +573,10 @@ private struct EntryRow: View {
     }
 
     private var isTyped: Bool { if case .typed = entry.kind { return true }; return false }
-    private var isFailed: Bool { entry.kind == .failed }
+    private var isFailed: Bool {
+        if case .autopilot(_, _, let ok) = entry.kind { return !ok }
+        return entry.kind == .failed
+    }
     private var typedWhere: String {
         if case .typed(let w) = entry.kind, !w.isEmpty { return "Typed in \(w)" }
         return "Typed on your Mac"
@@ -621,6 +726,132 @@ private struct ProblemCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DeskTheme.panel, in: RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DeskTheme.radius, style: .continuous).strokeBorder(DeskTheme.hairline))
+    }
+}
+
+/// The job Autopilot is doing: what you asked, progress, the steps so far, and its question when it needs you.
+private struct AutopilotCard: View {
+    @ObservedObject var autopilot: Autopilot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(autopilot.goal).font(.system(size: 21, weight: .medium)).foregroundStyle(DeskTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DeskTheme.panelRaised)
+                    Capsule().fill(autopilot.isWaiting ? DeskTheme.dotYellow : DeskTheme.geek)
+                        .frame(width: g.size.width * CGFloat(autopilot.steps.filter(\.done).count) / CGFloat(max(autopilot.stepTotal, 1)))
+                }
+            }
+            .frame(height: 3)
+            .animation(.easeOut(duration: 0.3), value: autopilot.steps)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(autopilot.steps.suffix(5)) { step in row(step.label, state: step.done ? .done : .now) }
+                ForEach(Array(autopilot.upcoming.prefix(3).enumerated()), id: \.offset) { _, label in row(label, state: .next) }
+            }
+            if case .waiting(let question, let detail, let since) = autopilot.phase {
+                AutopilotQuestion(question: question, detail: detail, since: since, autopilot: autopilot)
+            } else {
+                Text("Still listening. Say “stop”, or change it: “make it April”.")
+                    .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+    }
+
+    private enum RowState { case done, now, next }
+
+    private func row(_ label: String, state: RowState) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                switch state {
+                case .done:
+                    Circle().fill(DeskTheme.success.opacity(0.15))
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(DeskTheme.success)
+                case .now:
+                    Circle().strokeBorder(DeskTheme.geek, lineWidth: 2)
+                    Circle().fill(DeskTheme.geek).frame(width: 7, height: 7)
+                case .next:
+                    Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1.5)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
+            Text(label).font(.system(size: 14.5))
+                .foregroundStyle(state == .now ? DeskTheme.textPrimary : DeskTheme.textSecondary)
+                .lineLimit(2)
+        }
+        .frame(minHeight: 30)
+        .accessibilityLabel("\(state == .done ? "Done" : state == .now ? "Now" : "Next"): \(label)")
+    }
+}
+
+/// Autopilot's question before something it can't undo. Nothing happens without a yes, and no answer in a minute is a no.
+private struct AutopilotQuestion: View {
+    let question: String
+    let detail: String
+    let since: Date
+    @ObservedObject var autopilot: Autopilot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 18, weight: .semibold)).foregroundStyle(DeskTheme.warning)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(question).font(.system(size: 16, weight: .semibold)).foregroundStyle(DeskTheme.textPrimary)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 14)).foregroundStyle(DeskTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            PromptButton(label: "Yes, do it", primary: true) { autopilot.answer(.allow) }
+            HStack(spacing: 10) {
+                PromptButton(label: "I’ll do it", primary: false) { autopilot.answer(.edit) }
+                PromptButton(label: "Don’t", primary: false) { autopilot.answer(.deny) }
+            }
+            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                let left = max(0, 1 - ctx.date.timeIntervalSince(since) / Autopilot.answerTimeout)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(DeskTheme.panel)
+                        Capsule().fill(DeskTheme.dotYellow).frame(width: g.size.width * left)
+                    }
+                }
+                .frame(height: 3)
+            }
+            .accessibilityHidden(true)
+            Text("Or say “yes”. Nothing happens if you don’t answer within a minute.")
+                .font(DeskType.meta).foregroundStyle(DeskTheme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(DeskTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DeskTheme.hairlineStrong))
+    }
+}
+
+/// While Autopilot works the big button stops it.
+private struct AutopilotStopButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().fill(DeskTheme.danger.opacity(0.25)).frame(width: 84, height: 84)
+                    Circle().fill(DeskTheme.danger).frame(width: 70, height: 70)
+                    RoundedRectangle(cornerRadius: 4).fill(Color.white).frame(width: 20, height: 20)
+                }
+                Text("Stop").font(DeskType.label).foregroundStyle(DeskTheme.textPrimary)
+            }
+            .frame(width: 96)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop Autopilot")
     }
 }
 

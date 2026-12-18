@@ -7,6 +7,7 @@
 //   resolve   (iPhone)        -> look up a Desk ID's addresses (pairing still needs the Mac's code)
 //   assist    (iPhone)        -> Geek Squad: OpenAI diagnoses a Mac problem and proposes shell steps
 //   voice_intent (iPhone)     -> OpenAI decides whether a spoken phrase is text to type or something to do on the Mac
+//   autopilot_step (iPhone)   -> Autopilot: from a screenshot and the job so far, OpenAI picks the next single action
 //   speak     (iPhone)        -> ElevenLabs text-to-speech for the assistant's reply (base64 mp3)
 //   release_upload (CI/admin) -> signed upload URL for the public desk-downloads bucket
 //   entitlement / usage_tick / buy_pass / card_setup / settings -> plans, free daily allowance, saved card
@@ -24,6 +25,8 @@ const OPENAI_MODEL = Deno.env.get("DESK_OPENAI_MODEL") ?? "gpt-4.1-mini";
 // Emma's troubleshooting needs real reasoning about context; quick voice commands stay on the fast model.
 const ASSIST_MODEL = Deno.env.get("DESK_ASSIST_MODEL") ?? "gpt-4.1";
 const DAILY_AI_LIMIT = 150;
+// Autopilot looks at the screen and clicks, so it needs the stronger vision model.
+const AUTOPILOT_MODEL = Deno.env.get("DESK_AUTOPILOT_MODEL") ?? ASSIST_MODEL;
 
 function openaiKey() {
   return Deno.env.get("OPENAI_API_KEY") ?? Deno.env.get("OPENAI_KEY") ?? "";
@@ -73,6 +76,8 @@ Deno.serve(async (req) => {
         return await resolve(body);
       case "assist":
         return await assist(body);
+      case "autopilot_step":
+        return await autopilotStep(body);
       case "voice_intent":
         return await voiceIntent(body);
       case "speak":
@@ -316,7 +321,7 @@ const INTENT_SCHEMA = {
     additionalProperties: false,
     required: ["kind", "text", "title", "steps", "risky", "question"],
     properties: {
-      kind: { type: "string", enum: ["type", "action", "ask"] },
+      kind: { type: "string", enum: ["type", "action", "ask", "autopilot"] },
       text: { type: "string", description: "kind=type: the exact words to type, with punctuation. Otherwise empty." },
       title: { type: "string", description: "kind=action: what was done, past tense, under 30 characters (\"Opened Claude\", \"New tab\")." },
       steps: {
@@ -360,6 +365,18 @@ Rules:
 - Set risky for quit/close/delete/send. Write "question" for risky actions, like "Quit Safari?".
 - Use earlier phrases for context: if the user was dictating, a continuation is "type".`;
 
+const INTENT_AUTOPILOT = `There is also "autopilot": a job that takes several steps inside apps or websites and needs to see the
+screen: finding something on a website and using what it shows (flights, prices, a document), filling in a form, replying to or
+writing an email or message, organising files, changing a setting deep in an app. Put the whole job, cleaned up, in "text".
+Simple things stay "action": opening or quitting an app, one shortcut, going to a site, a web search, a new note with words in it.
+Dictation into a focused text box is still "type".`;
+
+function withoutAutopilot(schema: typeof INTENT_SCHEMA) {
+  const copy = JSON.parse(JSON.stringify(schema));
+  copy.schema.properties.kind.enum = ["type", "action", "ask"];
+  return copy;
+}
+
 async function voiceIntent(b: Record<string, unknown>) {
   const key = openaiKey();
   if (!key) return json({ error: "openai_not_configured" }, 503);
@@ -382,6 +399,9 @@ async function voiceIntent(b: Record<string, unknown>) {
     `Earlier phrases (oldest first):\n${recent || "- none"}`,
   ].join("\n");
 
+  // Only apps that know Autopilot may be told to hand a phrase to it; older apps would not understand the answer.
+  const canAutopilot = b.autopilot === true;
+  const schema = canAutopilot ? INTENT_SCHEMA : withoutAutopilot(INTENT_SCHEMA);
   const r = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -389,9 +409,10 @@ async function voiceIntent(b: Record<string, unknown>) {
       model: OPENAI_MODEL,
       temperature: 0,
       max_tokens: 400,
-      response_format: { type: "json_schema", json_schema: INTENT_SCHEMA },
+      response_format: { type: "json_schema", json_schema: schema },
       messages: [
         { role: "system", content: INTENT_SYSTEM },
+        ...(canAutopilot ? [{ role: "system", content: INTENT_AUTOPILOT }] : []),
         { role: "system", content: `What's on the Mac right now:\n${context}` },
         { role: "user", content: phrase },
       ],
@@ -406,6 +427,183 @@ async function voiceIntent(b: Record<string, unknown>) {
   );
   if (parsed.steps.some((s: { type: string }) => s.type === "quit_app")) parsed.risky = true;
   return json({ result: parsed, model: OPENAI_MODEL });
+}
+
+// ---------- Autopilot (OpenAI, with the screen) ----------
+
+const AUTOPILOT_SCHEMA = {
+  name: "desk_autopilot_step",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["status", "label", "plan", "action", "question", "detail", "summary"],
+    properties: {
+      status: {
+        type: "string",
+        enum: ["act", "confirm", "done", "stuck"],
+        description:
+          "act: do `action` now. confirm: `action` can't be undone (sending, posting, paying, deleting): ask first. " +
+          "done: the job is finished; action type none. stuck: can't go on; action type none.",
+      },
+      label: { type: "string", description: "The step `action` does, for the user, under 40 characters: “Typing “Lisbon” in Where to?”." },
+      plan: { type: "array", items: { type: "string" }, description: "The steps still to do after this one, short labels, at most 6." },
+      action: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "x", "y", "text", "amount"],
+        properties: {
+          type: {
+            type: "string",
+            enum: ["click", "double_click", "right_click", "type", "keys", "scroll", "open_app", "open_url", "wait", "none"],
+          },
+          x: { type: "integer", description: "click/double_click/right_click/scroll: across the screenshot, 0 (left) to 1000 (right)." },
+          y: { type: "integer", description: "Down the screenshot, 0 (top) to 1000 (bottom)." },
+          text: {
+            type: "string",
+            description:
+              "type: the text. keys: shortcuts separated by spaces, like cmd+l or return or cmd+shift+t. " +
+              "open_app: the app's exact name. open_url: a full https URL. Else empty.",
+          },
+          amount: { type: "integer", description: "scroll: pixels, positive scrolls down the page. wait: milliseconds up to 3000. Else 0." },
+        },
+      },
+      question: { type: "string", description: "confirm: a short question, “Send this email to Dana?”. Else empty." },
+      detail: { type: "string", description: "confirm: what will happen, such as the message being sent, quoted. Else empty." },
+      summary: { type: "string", description: "done: what was done, past tense, under 60 characters. stuck: why, in a sentence. Else empty." },
+    },
+  },
+};
+
+const AUTOPILOT_SYSTEM = `You are Autopilot in Desk. You do a job on the user's Mac for them, one action at a time, while they watch
+from their iPhone. Each turn you get the job, what you have done so far and a fresh screenshot of the Mac's screen. Reply with the
+single next action.
+How to act:
+- Look at the screenshot carefully. Click the middle of the thing you mean. Coordinates are a 0-1000 grid over the screenshot.
+- Prefer the fastest reliable way: open_app to open or switch apps, open_url for a website, keyboard shortcuts (cmd+l for the
+  address bar, cmd+t new tab, cmd+f find, cmd+n new, return to submit, tab to move between fields, esc to close).
+- Click into a text field before typing, unless it is clearly focused. After typing a search, press return.
+- Pages and apps take a moment: if the screen hasn't changed yet, use wait (800). If an action did nothing twice, try another way.
+- Check what you did worked before moving on. When the job is done, status done with a short past-tense summary.
+Safety, always:
+- Anything that can't be undone or reaches other people needs status confirm with the action that does it: sending an email or
+  message, posting, submitting a form, buying or paying, booking, deleting files, emptying the trash, closing unsaved work.
+- Never type passwords, card numbers or security codes, and never read them out. If one is needed, status stuck and say so.
+- Never change security or privacy settings, never run Terminal commands, never install software.
+- If the job is unclear or you can't make progress after a few tries, status stuck and say why in a sentence.`;
+
+async function autopilotStep(b: Record<string, unknown>) {
+  const key = openaiKey();
+  if (!key) return json({ error: "openai_not_configured" }, 503);
+  const device = String(b.device_id ?? "");
+  if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
+  const goal = String(b.goal ?? "").trim().slice(0, 800);
+  if (!goal) return json({ error: "no_goal" }, 400);
+  const step = Math.max(0, Math.floor(Number(b.step ?? 0)));
+  if (step > 40) return json({ error: "too_many_steps" }, 400);
+  const shot = typeof b.screenshot_jpeg === "string" ? b.screenshot_jpeg : "";
+  if (!shot || shot.length > 2_500_000) return json({ error: "no_screenshot" }, 400);
+  if (!(await bump(`autopilot:${device}`, 1000))) return json({ error: "daily_limit_reached" }, 429);
+  // A job counts as one Emma message on the free plan, charged when it starts.
+  if (step === 0) {
+    const acct = await authAccount(b);
+    if (acct && billingEnabled() && !entitlementOf(acct).active) {
+      const used = await usageAdd(`free_ai:${acct.id}`, 1);
+      if (used > FREE.emma && !(await autoPass(acct))) {
+        return json({ error: "free_limit_reached", usage: await usageOf(acct) }, 402);
+      }
+    }
+  }
+
+  const list = (v: unknown, n: number, len = 60) =>
+    (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(-n).map((x) => x.slice(0, len));
+  const f = (b.focus && typeof b.focus === "object" ? b.focus : {}) as Record<string, unknown>;
+  const history = list(b.history, 25, 240);
+  const context = [
+    `Front app: ${String(f.appName ?? "unknown").slice(0, 60)}`,
+    `Window: ${String(f.windowTitle ?? "").slice(0, 120) || "none"}`,
+    `Text box focused: ${f.textField === true ? "yes" : "no"}`,
+    `Running apps: ${list(f.runningApps, 40).join(", ") || "unknown"}`,
+    `Installed apps: ${list(f.installedApps, 300).join(", ") || "unknown"}`,
+  ].join("\n");
+
+  const messages = [
+    { role: "system", content: AUTOPILOT_SYSTEM },
+    { role: "system", content: `What's on the Mac right now:\n${context}` },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `Job: ${goal}\nThis is turn ${step + 1}. Done so far (oldest first):\n${
+            history.map((h) => `- ${h}`).join("\n") || "- nothing yet"
+          }\nThe screenshot below is the Mac's screen now. What is the next single action?`,
+        },
+        { type: "image_url", image_url: { url: `data:image/jpeg;base64,${shot}`, detail: "high" } },
+      ],
+    },
+  ];
+  const call = (model: string) =>
+    fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 500,
+        response_format: { type: "json_schema", json_schema: AUTOPILOT_SCHEMA },
+        messages,
+      }),
+    });
+  let model = AUTOPILOT_MODEL;
+  let r = await call(model);
+  if (!r.ok && model !== OPENAI_MODEL && [400, 403, 404, 429].includes(r.status)) {
+    model = OPENAI_MODEL;
+    r = await call(model);
+  }
+  const text = await r.text();
+  if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
+  const parsed = JSON.parse(JSON.parse(text)?.choices?.[0]?.message?.content ?? "{}");
+  return json({ result: guardAutopilot(parsed), model });
+}
+
+// Server-side safety net for Autopilot: keep coordinates on the screen, only web links, and ask first for anything that
+// sounds final even when the model didn't.
+export function guardAutopilot(p: Record<string, unknown>) {
+  const a = (p.action && typeof p.action === "object" ? p.action : {}) as Record<string, unknown>;
+  const clamp = (v: unknown) => Math.min(1000, Math.max(0, Math.round(Number(v) || 0)));
+  const action = {
+    type: String(a.type ?? "none"),
+    x: clamp(a.x),
+    y: clamp(a.y),
+    text: String(a.text ?? "").slice(0, 2000),
+    amount: Math.max(-5000, Math.min(5000, Math.round(Number(a.amount) || 0))),
+  };
+  let status = String(p.status ?? "stuck");
+  let question = String(p.question ?? "").slice(0, 160);
+  const label = String(p.label ?? "").slice(0, 80);
+  if (action.type === "open_url" && !/^https?:\/\//i.test(action.text)) {
+    status = "stuck";
+    return { ...shape(p, label), status, action: { ...action, type: "none" }, summary: "That link isn't a web address." };
+  }
+  const final = /\b(send|post|publish|submit|pay|buy|purchase|order|book|delete|remove|erase|empty trash|transfer)\b/i;
+  const finalKeys = /\b(cmd\+(q|delete|backspace)|cmd\+shift\+delete)\b/i;
+  if (status === "act" && (final.test(label) && action.type.includes("click") || action.type === "keys" && finalKeys.test(action.text))) {
+    status = "confirm";
+    if (!question) question = `${label.replace(/[.?!]+$/, "")}?`;
+  }
+  return { ...shape(p, label), status, action, question };
+}
+
+function shape(p: Record<string, unknown>, label: string) {
+  return {
+    status: String(p.status ?? "stuck"),
+    label,
+    plan: (Array.isArray(p.plan) ? p.plan : []).filter((x) => typeof x === "string").slice(0, 6).map((x: string) => x.slice(0, 80)),
+    question: String(p.question ?? "").slice(0, 160),
+    detail: String(p.detail ?? "").slice(0, 400),
+    summary: String(p.summary ?? "").slice(0, 200),
+  };
 }
 
 // Server-side safety net: anything matching these is forced to high risk and flagged blocked.

@@ -40,7 +40,16 @@ struct SessionView: View {
                                         enabled: hardwareKeyboard && session.isConnected && !showSettings && !showGeek)
                     .frame(width: 1, height: 1).opacity(0.01)
                     .accessibilityHidden(true)
-                    .onAppear { session.orientationChanged(landscape: landscape, initial: true) }
+                    .onAppear {
+                        session.orientationChanged(landscape: landscape, initial: true)
+                        // Autopilot hands control back the moment you touch the Mac yourself, here or at the Mac.
+                        let typer = voice
+                        session.onUserTouch = { [weak typer] in Task { @MainActor in typer?.autopilot.userTookOver() } }
+                        session.onAutopilotStop = { [weak typer] in Task { @MainActor in typer?.autopilot.stop("Stopped on the Mac") } }
+                    }
+                    .onChange(of: session.isConnected) { _, connected in
+                        if !connected { voice.autopilot.stop("The Mac disconnected") }
+                    }
                     .onChange(of: landscape) { _, l in session.orientationChanged(landscape: l) }
                 if let notice = session.notice {
                     VStack {

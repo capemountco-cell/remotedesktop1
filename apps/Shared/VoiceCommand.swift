@@ -3,7 +3,8 @@ import Foundation
 /// What a spoken phrase means: text to type, something to do on the Mac, or a question back.
 /// Decided by the server (OpenAI) with what's in front on the Mac; `local(_:focus:)` covers the obvious cases offline.
 public struct VoiceIntent: Codable, Equatable {
-    public enum Kind: String, Codable { case type, action, ask }
+    /// `autopilot`: a job with several steps that needs the screen; `text` holds the job.
+    public enum Kind: String, Codable { case type, action, ask, autopilot }
 
     public struct Step: Codable, Equatable {
         /// open_app, quit_app, open_url, keys, type, wait

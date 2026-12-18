@@ -120,12 +120,55 @@ public final class DeskAPI {
 
     /// Voice commands: decides whether a phrase is text to type or something to do, given what's in front on the Mac.
     public func voiceIntent(deviceID: String, text: String, focus: FocusInfo?, recent: [String]) async throws -> VoiceIntent {
-        var body: [String: Any] = ["action": "voice_intent", "device_id": deviceID, "text": text, "recent": recent]
+        // "autopilot": this app can take jobs for Autopilot, so the server may answer kind "autopilot".
+        var body: [String: Any] = ["action": "voice_intent", "device_id": deviceID, "text": text, "recent": recent,
+                                   "autopilot": true]
         if let f = focus {
             body["focus"] = ["appName": f.appName, "windowTitle": f.windowTitle, "textField": f.textField,
                              "runningApps": f.runningApps, "installedApps": f.installedApps]
         }
         return try await call(body, as: IntentResponse.self, timeout: 8).result
+    }
+
+    // MARK: Autopilot
+
+    /// One action Autopilot asked for. Coordinates are a 0...1000 grid over the screenshot.
+    public struct AutopilotAction: Codable, Equatable {
+        public var type: String
+        public var x: Int
+        public var y: Int
+        public var text: String
+        public var amount: Int
+        public init(type: String, x: Int = 0, y: Int = 0, text: String = "", amount: Int = 0) {
+            self.type = type; self.x = x; self.y = y; self.text = text; self.amount = amount
+        }
+    }
+
+    /// What to do next: `act`, `confirm` (ask first), `done` or `stuck`.
+    public struct AutopilotStep: Codable, Equatable {
+        public var status: String
+        public var label: String
+        public var plan: [String]
+        public var action: AutopilotAction
+        public var question: String
+        public var detail: String
+        public var summary: String
+    }
+
+    private struct AutopilotResponse: Decodable { let result: AutopilotStep }
+
+    public func autopilotStep(deviceID: String, goal: String, step: Int, history: [String], screenshotJPEG: Data,
+                              focus: FocusInfo?, accountToken: String?) async throws -> AutopilotStep {
+        var body: [String: Any] = [
+            "action": "autopilot_step", "device_id": deviceID, "goal": goal, "step": step, "history": history,
+            "screenshot_jpeg": screenshotJPEG.base64EncodedString(),
+        ]
+        if let f = focus {
+            body["focus"] = ["appName": f.appName, "windowTitle": f.windowTitle, "textField": f.textField,
+                             "runningApps": f.runningApps, "installedApps": f.installedApps]
+        }
+        if let accountToken { body["token"] = accountToken }
+        return try await call(body, as: AutopilotResponse.self, timeout: 40).result
     }
 
     private struct SpeakResponse: Decodable { let audio_mp3: String }
