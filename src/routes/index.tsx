@@ -41,7 +41,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Desk turns your iPhone into a remote desktop for your Mac, with Emma: an AI Mac tech that diagnoses and fixes your Mac with you.",
+          "Desk turns your iPhone into a remote desktop for your Mac, with Autopilot, which does jobs on your Mac while you watch, and Emma, an AI Mac tech that fixes it with you.",
       },
       { property: "og:title", content: "Desk — Your Mac, in your hands" },
       {
@@ -98,6 +98,7 @@ function Index() {
         <Tour />
         <Features />
         <Steps />
+        <Autopilot />
         <Emma />
         <Pricing />
         <Download />
@@ -125,6 +126,7 @@ function Nav() {
   const links = [
     ["Features", "#features"],
     ["How it works", "#how"],
+    ["Autopilot", "#autopilot"],
     ["Emma", "#emma"],
     ["Pricing", "#pricing"],
     ["Download", "#download"],
@@ -464,11 +466,101 @@ function Steps() {
   );
 }
 
+function Autopilot() {
+  const points: [string, Tone][] = [
+    ["Say it in the voice panel, or start it with \u201cAutopilot, \u2026\u201d", "purple"],
+    ["Asks first before sending, posting, paying or deleting", "yellow"],
+    ["Never types passwords. Say \u201cstop\u201d or touch the screen to take over", "green"],
+  ];
+  const steps: [string, "done" | "now" | "next"][] = [
+    ["Opened Google Flights", "done"],
+    ["Typed \u201cLisbon\u201d in Where to?", "done"],
+    ["Picking dates in March", "now"],
+    ["Sort by price", "next"],
+  ];
+  return (
+    <section id="autopilot" className="mx-auto max-w-6xl px-5 py-20">
+      <div className="grid items-center gap-12 md:grid-cols-2">
+        <div>
+          <span className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-g-raised px-3.5 py-1.5 font-mono text-[12px] text-g-sub">
+            <Dot tone="purple" /> New · Autopilot
+          </span>
+          <h2 className={`mt-6 ${H2}`}>
+            Say the job. <Muted>Your Mac does it while you watch.</Muted>
+          </h2>
+          <p className="mt-5 text-[16px] leading-relaxed text-g-sub">
+            Autopilot looks at your Mac&rsquo;s screen and does the job one step at a time: it clicks, types and
+            scrolls in your apps. A purple edge and a status bar on the Mac show it&rsquo;s working, and the step
+            list on your iPhone shows exactly what it&rsquo;s doing.
+          </p>
+          <ul className="mt-7 space-y-3.5 text-[15px] text-g-text/85">
+            {points.map(([t, tone]) => (
+              <li key={t} className="flex items-start gap-3">
+                <Dot tone={tone} className="mt-[7px]" />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="relative">
+          <div
+            aria-hidden
+            className="absolute -inset-8 -z-0 rounded-full bg-[radial-gradient(closest-side,rgba(167,139,250,0.10),transparent)]"
+          />
+          <div className={`relative ${CARD} p-5 sm:p-6`} role="img" aria-label="Autopilot on iPhone: finding flights to Lisbon in March, step 3 of 4, then asking before booking">
+            <div className="flex items-center justify-between font-mono text-[12px]">
+              <span className="flex items-center gap-2 text-g-sub">
+                <Dot tone="purple" /> Autopilot · step 3 of 4
+              </span>
+              <span className="text-g-ter">0:24</span>
+            </div>
+            <p className="mt-4 text-[21px] font-medium tracking-tight">Find flights to Lisbon in March</p>
+            <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-g-raised">
+              <div className="h-full w-1/2 rounded-full bg-g-purple" />
+            </div>
+            <ul className="mt-4 space-y-2.5">
+              {steps.map(([label, state]) => (
+                <li key={label} className="flex items-center gap-3 text-[14.5px]">
+                  <span
+                    aria-hidden
+                    className={
+                      state === "done"
+                        ? "flex h-[18px] w-[18px] items-center justify-center rounded-full bg-g-green/15 text-g-green"
+                        : state === "now"
+                          ? "flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 border-g-purple"
+                          : "h-[18px] w-[18px] rounded-full border border-white/20"
+                    }
+                  >
+                    {state === "done" && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                    {state === "now" && <span className="h-[7px] w-[7px] rounded-full bg-g-purple" />}
+                  </span>
+                  <span className={state === "now" ? "text-g-text" : "text-g-sub"}>{label}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 rounded-[14px] border border-white/10 bg-g-raised p-4">
+              <p className="flex items-center gap-2 text-[15px] font-semibold">
+                <Dot tone="yellow" /> Book the 9:40 TAP flight for $412?
+              </p>
+              <p className="mt-1 text-[13.5px] text-g-sub">Nothing happens without a yes.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[14px] font-semibold">
+                <span className="flex h-10 items-center justify-center rounded-full bg-g-text text-g-bg">Yes, do it</span>
+                <span className="flex h-10 items-center justify-center rounded-full border border-white/10 bg-g-card">Don&rsquo;t</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Emma() {
   const points: [string, Tone][] = [
     ["Diagnoses slow Macs, Wi-Fi, disk space, crashes, printers", "yellow"],
     ["Talks you through it out loud, hands-free", "blue"],
     ["You approve every change. Admin steps ask for the Mac's password", "green"],
+    ["Hands the clicking to Autopilot: System Settings, Software Update, app menus", "purple"],
   ];
   return (
     <section id="emma" className="px-3 py-20 sm:px-5">
@@ -610,14 +702,14 @@ function Pricing() {
       unit: "year",
       sub: true,
       badge: "Most popular",
-      note: "4 days free, then billed yearly. Save 50% vs monthly.",
+      note: "3 days free, then billed yearly. Save 50% vs monthly.",
     },
     {
       name: "Monthly",
       cents: 499,
       unit: "month",
       sub: true,
-      note: "4 days free, then billed monthly.",
+      note: "3 days free, then billed monthly.",
     },
     {
       name: "24-hour pass",
@@ -631,6 +723,7 @@ function Pricing() {
     "Unlimited use, no time limits",
     "Unlimited devices on one plan",
     "Emma, AI Mac tech",
+    "Autopilot, by voice",
     "Full keyboard, trackpad and dictation",
   ];
   return (
@@ -639,10 +732,10 @@ function Pricing() {
         <div className="max-w-2xl">
           <Eyebrow>Pricing</Eyebrow>
           <h2 className={`mt-4 ${H2}`}>
-            Simple pricing. <Muted>Free for 4 days.</Muted>
+            Simple pricing. <Muted>Free for 3 days.</Muted>
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-g-sub">
-            Try everything free for 4 days, no card needed. Then pick a plan. One plan covers every
+            Try everything free for 3 days. You add a card to start, nothing is charged until the trial ends, and you can cancel before then. One plan covers every
             iPhone, iPad and Mac you own.
           </p>
         </div>
@@ -729,6 +822,10 @@ function Faq() {
       "It runs read-only diagnostics on its own and asks before anything that changes your Mac. Commands that could erase data, disable security or read passwords are blocked on the Mac itself. You can turn commands off in Desk for Mac at any time.",
     ],
     [
+      "What is Autopilot, and is it safe?",
+      "Say a job with a few steps, like \u201cfind flights to Lisbon in March\u201d, and Autopilot does it on your Mac while you watch, one click at a time. It always asks before sending, posting, paying or deleting, and never types passwords. Say \u201cstop\u201d, touch the screen, or press Esc twice on the Mac to take over at once.",
+    ],
+    [
       "Can I close my MacBook's lid?",
       "Yes, while it's plugged into power. Turn on the iPhone-sized display in Desk so macOS keeps a desktop to show.",
     ],
@@ -738,7 +835,7 @@ function Faq() {
     ],
     [
       "Do I need a card for the free trial?",
-      "No. Start the 4-day trial with just an email. Add a card before it ends to keep going, or do nothing and it simply stops.",
+      "Yes. The 3-day trial starts with a card, and nothing is charged until it ends. Cancel any time before then and you won't pay.",
     ],
     [
       "How does the iPhone app get installed?",
