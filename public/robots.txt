@@ -1,8 +1,68 @@
+# Desk — https://d-e-s-k.net
+# Every crawler, AI assistants included, may read the public site. Private paths stay out.
+
+User-agent: *
+Allow: /
+Disallow: /aaravos
+Disallow: /api/
+Disallow: /download/
+Disallow: /checkout
+
 User-agent: Googlebot
 Allow: /
+Disallow: /aaravos
+Disallow: /api/
+Disallow: /download/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /aaravos
+Disallow: /api/
+Disallow: /download/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /aaravos
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /aaravos
+
+User-agent: GPTBot
+Allow: /
+Disallow: /aaravos
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /aaravos
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /aaravos
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /aaravos
+
+User-agent: Claude-User
+Allow: /
+Disallow: /aaravos
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /aaravos
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /aaravos
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /aaravos
+
+User-agent: CCBot
+Allow: /
+Disallow: /aaravos
 
 User-agent: Twitterbot
 Allow: /
@@ -10,5 +70,4 @@ Allow: /
 User-agent: facebookexternalhit
 Allow: /
 
-User-agent: *
-Allow: /
+Sitemap: https://d-e-s-k.net/sitemap.xml
