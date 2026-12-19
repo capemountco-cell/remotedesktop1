@@ -218,3 +218,8 @@
     0 0 0 3px color-mix(in oklch, currentColor 14%, transparent),
     0 0 10px color-mix(in oklch, currentColor 60%, transparent);
 }
+
+/* Hide Lovable's floating "Edit with Lovable" badge: on mobile it covers our buttons and blocks taps. */
+#lovable-badge {
+  display: none !important;
+}
