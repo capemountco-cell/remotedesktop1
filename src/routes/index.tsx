@@ -242,9 +242,7 @@ function Tour() {
     <section id="tour" className="py-20">
       <div className="mx-auto max-w-6xl px-5">
         <Eyebrow>Real screens</Eyebrow>
-        <h2 className={`mt-4 ${H2}`}>
-          See it on your iPhone.
-        </h2>
+        <h2 className={`mt-4 ${H2}`}>See it on your iPhone.</h2>
         <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-g-sub">
           Every picture on this page is Desk running on an iPhone, connected to a real Mac.
         </p>
@@ -460,9 +458,10 @@ function Autopilot() {
             Say the job. <Muted>Your Mac does it while you watch.</Muted>
           </h2>
           <p className="mt-5 text-[16px] leading-relaxed text-g-sub">
-            Autopilot looks at your Mac&rsquo;s screen and does the job one step at a time: it clicks, types and
-            scrolls in your apps. A purple edge and a status bar on the Mac show it&rsquo;s working, and the step
-            list on your iPhone shows exactly what it&rsquo;s doing.
+            Autopilot looks at your Mac&rsquo;s screen and does the job one step at a time: it
+            clicks, types and scrolls in your apps. A purple edge and a status bar on the Mac show
+            it&rsquo;s working, and the step list on your iPhone shows exactly what it&rsquo;s
+            doing.
           </p>
           <ul className="mt-7 space-y-3.5 text-[15px] text-g-text/85">
             {points.map(([t, tone]) => (
@@ -478,14 +477,20 @@ function Autopilot() {
             aria-hidden
             className="absolute -inset-8 -z-0 rounded-full bg-[radial-gradient(closest-side,rgba(167,139,250,0.10),transparent)]"
           />
-          <div className={`relative ${CARD} p-5 sm:p-6`} role="img" aria-label="Autopilot on iPhone: finding flights to Lisbon in March, step 3 of 4, then asking before booking">
+          <div
+            className={`relative ${CARD} p-5 sm:p-6`}
+            role="img"
+            aria-label="Autopilot on iPhone: finding flights to Lisbon in March, step 3 of 4, then asking before booking"
+          >
             <div className="flex items-center justify-between font-mono text-[12px]">
               <span className="flex items-center gap-2 text-g-sub">
                 <Dot tone="purple" /> Autopilot · step 3 of 4
               </span>
               <span className="text-g-ter">0:24</span>
             </div>
-            <p className="mt-4 text-[21px] font-medium tracking-tight">Find flights to Lisbon in March</p>
+            <p className="mt-4 text-[21px] font-medium tracking-tight">
+              Find flights to Lisbon in March
+            </p>
             <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-g-raised">
               <div className="h-full w-1/2 rounded-full bg-g-purple" />
             </div>
@@ -503,7 +508,9 @@ function Autopilot() {
                     }
                   >
                     {state === "done" && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                    {state === "now" && <span className="h-[7px] w-[7px] rounded-full bg-g-purple" />}
+                    {state === "now" && (
+                      <span className="h-[7px] w-[7px] rounded-full bg-g-purple" />
+                    )}
                   </span>
                   <span className={state === "now" ? "text-g-text" : "text-g-sub"}>{label}</span>
                 </li>
@@ -515,8 +522,12 @@ function Autopilot() {
               </p>
               <p className="mt-1 text-[13.5px] text-g-sub">Nothing happens without a yes.</p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-[14px] font-semibold">
-                <span className="flex h-10 items-center justify-center rounded-full bg-g-text text-g-bg">Yes, do it</span>
-                <span className="flex h-10 items-center justify-center rounded-full border border-white/10 bg-g-card">Don&rsquo;t</span>
+                <span className="flex h-10 items-center justify-center rounded-full bg-g-text text-g-bg">
+                  Yes, do it
+                </span>
+                <span className="flex h-10 items-center justify-center rounded-full border border-white/10 bg-g-card">
+                  Don&rsquo;t
+                </span>
               </div>
             </div>
           </div>
@@ -706,8 +717,9 @@ function Pricing() {
             Simple pricing. <Muted>Free for 3 days.</Muted>
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-g-sub">
-            Try everything free for 3 days. You add a card to start, nothing is charged until the trial ends, and you can cancel before then. One plan covers every
-            iPhone, iPad and Mac you own.
+            Try everything free for 3 days. You add a card to start, nothing is charged until the
+            trial ends, and you can cancel before then. One plan covers every iPhone, iPad and Mac
+            you own.
           </p>
         </div>
         <div className="mt-7 inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-g-raised px-4 py-2 font-mono text-[12.5px] text-g-text">
