@@ -31,10 +31,9 @@ import {
 import { HOME_FAQS } from "@/content/site";
 import { faqSchema, pageHead } from "@/lib/seo";
 
-const DOWNLOADS =
-  "https://qxicmbqqyedtggaowvrr.supabase.co/storage/v1/object/public/desk-downloads";
-const IPA_URL = `${DOWNLOADS}/Desk.ipa`;
-const DMG_URL = `${DOWNLOADS}/Desk.dmg`;
+// These redirect to the files in storage and count each download for /aaravos.
+const IPA_URL = "/download/iphone";
+const DMG_URL = "/download/mac";
 
 // Black Friday: 50% off subscriptions (not the 24-hour pass), applied automatically at checkout.
 const PROMO = {
