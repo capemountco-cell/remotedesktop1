@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Apple,
   ArrowDownToLine,
@@ -14,6 +14,22 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
+
+import { SiteFooter } from "@/components/site/SiteChrome";
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD,
+  Dot,
+  Eyebrow,
+  FaqList,
+  H2,
+  Logo,
+  Muted,
+  type Tone,
+} from "@/components/site/ui";
+import { HOME_FAQS } from "@/content/site";
+import { faqSchema, pageHead } from "@/lib/seo";
 
 const DOWNLOADS =
   "https://qxicmbqqyedtggaowvrr.supabase.co/storage/v1/object/public/desk-downloads";
@@ -35,58 +51,16 @@ const money = (cents: number) =>
     : `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Desk — Your Mac, in your hands" },
-      {
-        name: "description",
-        content:
-          "Desk turns your iPhone into a remote desktop for your Mac, with Autopilot, which does jobs on your Mac while you watch, and Emma, an AI Mac tech that fixes it with you.",
-      },
-      { property: "og:title", content: "Desk — Your Mac, in your hands" },
-      {
-        property: "og:description",
-        content:
-          "Control your Mac from your iPhone. Trackpad, full keyboard, and an AI Mac tech built in.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      title: "Remote Desktop for Mac From iPhone & iPad | Desk",
+      description:
+        "Desk turns your iPhone into a remote desktop for your Mac: trackpad, full Mac keyboard, voice control and an AI Mac tech. Free plan, 2-minute setup.",
+      path: "/",
+      schema: [faqSchema(HOME_FAQS)],
+    }),
   component: Index,
 });
-
-/* ---------- Graphite design primitives ---------- */
-
-const CARD = "rounded-[18px] border border-white/[0.07] bg-g-card";
-const H2 = "text-[34px] font-light leading-[1.08] tracking-[-0.035em] text-g-text sm:text-[46px]";
-const BTN_PRIMARY =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-g-text px-6 text-[15px] font-medium text-g-bg transition hover:bg-white";
-const BTN_SECONDARY =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-g-raised px-6 text-[15px] font-medium text-g-text transition hover:bg-[#2a2a2e]";
-
-type Tone = "yellow" | "green" | "blue" | "pink" | "purple";
-const TONE: Record<Tone, string> = {
-  yellow: "text-g-yellow",
-  green: "text-g-green",
-  blue: "text-g-blue",
-  pink: "text-g-pink",
-  purple: "text-g-purple",
-};
-
-function Dot({ tone, className = "" }: { tone: Tone; className?: string }) {
-  return <span aria-hidden className={`status-dot ${TONE[tone]} ${className}`} />;
-}
-
-function Eyebrow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <p className={`font-mono text-[12px] uppercase tracking-[0.12em] text-g-ter ${className}`}>
-      {children}
-    </p>
-  );
-}
-
-function Muted({ children }: { children: ReactNode }) {
-  return <span className="text-g-ter">{children}</span>;
-}
 
 function Index() {
   return (
@@ -104,13 +78,9 @@ function Index() {
         <Download />
         <Faq />
       </main>
-      <Footer />
+      <SiteFooter />
     </div>
   );
-}
-
-function Logo({ className = "h-8 w-8" }: { className?: string }) {
-  return <img src="/desk-icon.png" alt="" className={`${className} rounded-[22%]`} />;
 }
 
 function GetButton({ className = "" }: { className?: string }) {
@@ -317,7 +287,9 @@ function Hero() {
           <Dot tone="purple" /> Now with Emma, your AI Mac tech
         </span>
         <h1 className="mt-6 text-[48px] font-light leading-[1.02] tracking-[-0.045em] sm:text-[68px]">
-          Your Mac,
+          Remote desktop
+          <br />
+          for your Mac,
           <br />
           <Muted>in your hands.</Muted>
         </h1>
@@ -808,84 +780,26 @@ function Pricing() {
 }
 
 function Faq() {
-  const faqs = [
-    [
-      "Do I need to be on the same Wi-Fi?",
-      "No. On the same Wi-Fi, Desk finds your Mac automatically. Anywhere else, install Tailscale on both devices and sign in to the same account; Desk uses your Mac's Tailscale address.",
-    ],
-    [
-      "Is my screen sent through a server?",
-      "No. The picture and your input go directly between your iPhone and your Mac, encrypted end to end with keys created when you pair. The Desk server only helps you look up a Mac by its Desk ID and runs Emma.",
-    ],
-    [
-      "What can Emma do on my Mac?",
-      "It runs read-only diagnostics on its own and asks before anything that changes your Mac. Commands that could erase data, disable security or read passwords are blocked on the Mac itself. You can turn commands off in Desk for Mac at any time.",
-    ],
-    [
-      "What is Autopilot, and is it safe?",
-      "Say a job with a few steps, like \u201cfind flights to Lisbon in March\u201d, and Autopilot does it on your Mac while you watch, one click at a time. It always asks before sending, posting, paying or deleting, and never types passwords. Say \u201cstop\u201d, touch the screen, or press Esc twice on the Mac to take over at once.",
-    ],
-    [
-      "Can I close my MacBook's lid?",
-      "Yes, while it's plugged into power. Turn on the iPhone-sized display in Desk so macOS keeps a desktop to show.",
-    ],
-    [
-      "How many devices can I use?",
-      "As many as you like. One plan covers all your iPhones, iPads and Macs. In the app, open Your plan, tap Add another device, and type the code on the other device.",
-    ],
-    [
-      "Do I need a card for the free trial?",
-      "Yes. The 3-day trial starts with a card, and nothing is charged until it ends. Cancel any time before then and you won't pay.",
-    ],
-    [
-      "How does the iPhone app get installed?",
-      "Desk for iPhone isn't on the App Store yet, so Desk for Mac installs it for you, signed with your own Apple ID. With a free Apple ID that signing lasts 7 days; Desk for Mac renews it and installs new versions on its own whenever your iPhone is plugged in or on the same Wi-Fi.",
-    ],
-  ];
   return (
     <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
       <Eyebrow>FAQ</Eyebrow>
       <h2 className={`mt-4 ${H2}`}>
         Questions. <Muted>Answered.</Muted>
       </h2>
-      <div className={`${CARD} mt-10 divide-y divide-white/[0.07] px-6`}>
-        {faqs.map(([q, a]) => (
-          <details key={q} className="group py-4">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[16px] font-medium text-g-text [&::-webkit-details-marker]:hidden">
-              {q}
-              <span
-                aria-hidden
-                className="ml-4 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-g-raised font-mono text-[14px] text-g-sub transition group-open:rotate-45"
-              >
-                +
-              </span>
-            </summary>
-            <p className="mt-2 pb-1 text-[14.5px] leading-relaxed text-g-sub">{a}</p>
-          </details>
-        ))}
+      <div className="mt-10">
+        <FaqList faqs={HOME_FAQS} />
       </div>
+      <p className="mt-6 text-[14.5px] text-g-sub">
+        More in{" "}
+        <a href="/answers" className="text-g-text underline decoration-white/30 underline-offset-4">
+          Desk questions, answered
+        </a>{" "}
+        and the{" "}
+        <a href="/guides" className="text-g-text underline decoration-white/30 underline-offset-4">
+          remote desktop guides
+        </a>
+        .
+      </p>
     </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="border-t border-white/[0.06]">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-10 font-mono text-[12px] text-g-ter sm:flex-row">
-        <div className="flex items-center gap-2.5">
-          <Logo className="h-6 w-6" />
-          <span className="font-sans text-[14px] font-medium text-g-text">Desk</span>
-          <span>· Your Mac, in your hands.</span>
-        </div>
-        <div className="flex gap-6">
-          <a href="#download" className="flex min-h-11 items-center hover:text-g-text">
-            Download
-          </a>
-          <a href="#faq" className="flex min-h-11 items-center hover:text-g-text">
-            FAQ
-          </a>
-        </div>
-      </div>
-    </footer>
   );
 }
