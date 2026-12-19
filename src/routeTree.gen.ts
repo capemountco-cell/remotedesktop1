@@ -10,33 +10,193 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AaravosRouteImport } from './routes/aaravos'
+import { Route as HowItWorksRouteImport } from './routes/how-it-works'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as WhyDeskRouteImport } from './routes/why-desk'
+import { Route as AnswersIndexRouteImport } from './routes/answers/index'
+import { Route as AnswersSlugRouteImport } from './routes/answers/$slug'
+import { Route as DownloadPlatformRouteImport } from './routes/download/$platform'
+import { Route as GuidesIndexRouteImport } from './routes/guides/index'
+import { Route as GuidesSlugRouteImport } from './routes/guides/$slug'
+import { Route as RemoteDesktopIndexRouteImport } from './routes/remote-desktop/index'
+import { Route as RemoteDesktopUseRouteImport } from './routes/remote-desktop/$use'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AaravosRoute = AaravosRouteImport.update({
+  id: '/aaravos',
+  path: '/aaravos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HowItWorksRoute = HowItWorksRouteImport.update({
+  id: '/how-it-works',
+  path: '/how-it-works',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WhyDeskRoute = WhyDeskRouteImport.update({
+  id: '/why-desk',
+  path: '/why-desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnswersIndexRoute = AnswersIndexRouteImport.update({
+  id: '/answers/',
+  path: '/answers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnswersSlugRoute = AnswersSlugRouteImport.update({
+  id: '/answers/$slug',
+  path: '/answers/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadPlatformRoute = DownloadPlatformRouteImport.update({
+  id: '/download/$platform',
+  path: '/download/$platform',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesIndexRoute = GuidesIndexRouteImport.update({
+  id: '/guides/',
+  path: '/guides/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesSlugRoute = GuidesSlugRouteImport.update({
+  id: '/guides/$slug',
+  path: '/guides/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemoteDesktopIndexRoute = RemoteDesktopIndexRouteImport.update({
+  id: '/remote-desktop/',
+  path: '/remote-desktop/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RemoteDesktopUseRoute = RemoteDesktopUseRouteImport.update({
+  id: '/remote-desktop/$use',
+  path: '/remote-desktop/$use',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/aaravos': typeof AaravosRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/why-desk': typeof WhyDeskRoute
+  '/answers/$slug': typeof AnswersSlugRoute
+  '/download/$platform': typeof DownloadPlatformRoute
+  '/guides/$slug': typeof GuidesSlugRoute
+  '/remote-desktop/$use': typeof RemoteDesktopUseRoute
+  '/answers/': typeof AnswersIndexRoute
+  '/guides/': typeof GuidesIndexRoute
+  '/remote-desktop/': typeof RemoteDesktopIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/aaravos': typeof AaravosRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/why-desk': typeof WhyDeskRoute
+  '/answers/$slug': typeof AnswersSlugRoute
+  '/download/$platform': typeof DownloadPlatformRoute
+  '/guides/$slug': typeof GuidesSlugRoute
+  '/remote-desktop/$use': typeof RemoteDesktopUseRoute
+  '/answers': typeof AnswersIndexRoute
+  '/guides': typeof GuidesIndexRoute
+  '/remote-desktop': typeof RemoteDesktopIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/aaravos': typeof AaravosRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/why-desk': typeof WhyDeskRoute
+  '/answers/$slug': typeof AnswersSlugRoute
+  '/download/$platform': typeof DownloadPlatformRoute
+  '/guides/$slug': typeof GuidesSlugRoute
+  '/remote-desktop/$use': typeof RemoteDesktopUseRoute
+  '/answers/': typeof AnswersIndexRoute
+  '/guides/': typeof GuidesIndexRoute
+  '/remote-desktop/': typeof RemoteDesktopIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/aaravos'
+    | '/how-it-works'
+    | '/llms.txt'
+    | '/sitemap.xml'
+    | '/why-desk'
+    | '/answers/$slug'
+    | '/download/$platform'
+    | '/guides/$slug'
+    | '/remote-desktop/$use'
+    | '/answers/'
+    | '/guides/'
+    | '/remote-desktop/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/aaravos'
+    | '/how-it-works'
+    | '/llms.txt'
+    | '/sitemap.xml'
+    | '/why-desk'
+    | '/answers/$slug'
+    | '/download/$platform'
+    | '/guides/$slug'
+    | '/remote-desktop/$use'
+    | '/answers'
+    | '/guides'
+    | '/remote-desktop'
+  id:
+    | '__root__'
+    | '/'
+    | '/aaravos'
+    | '/how-it-works'
+    | '/llms.txt'
+    | '/sitemap.xml'
+    | '/why-desk'
+    | '/answers/$slug'
+    | '/download/$platform'
+    | '/guides/$slug'
+    | '/remote-desktop/$use'
+    | '/answers/'
+    | '/guides/'
+    | '/remote-desktop/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AaravosRoute: typeof AaravosRoute
+  HowItWorksRoute: typeof HowItWorksRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  WhyDeskRoute: typeof WhyDeskRoute
+  AnswersSlugRoute: typeof AnswersSlugRoute
+  DownloadPlatformRoute: typeof DownloadPlatformRoute
+  GuidesSlugRoute: typeof GuidesSlugRoute
+  RemoteDesktopUseRoute: typeof RemoteDesktopUseRoute
+  AnswersIndexRoute: typeof AnswersIndexRoute
+  GuidesIndexRoute: typeof GuidesIndexRoute
+  RemoteDesktopIndexRoute: typeof RemoteDesktopIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +208,107 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/aaravos': {
+      id: '/aaravos'
+      path: '/aaravos'
+      fullPath: '/aaravos'
+      preLoaderRoute: typeof AaravosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/how-it-works': {
+      id: '/how-it-works'
+      path: '/how-it-works'
+      fullPath: '/how-it-works'
+      preLoaderRoute: typeof HowItWorksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/why-desk': {
+      id: '/why-desk'
+      path: '/why-desk'
+      fullPath: '/why-desk'
+      preLoaderRoute: typeof WhyDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/answers/': {
+      id: '/answers/'
+      path: '/answers'
+      fullPath: '/answers/'
+      preLoaderRoute: typeof AnswersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/answers/$slug': {
+      id: '/answers/$slug'
+      path: '/answers/$slug'
+      fullPath: '/answers/$slug'
+      preLoaderRoute: typeof AnswersSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download/$platform': {
+      id: '/download/$platform'
+      path: '/download/$platform'
+      fullPath: '/download/$platform'
+      preLoaderRoute: typeof DownloadPlatformRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/': {
+      id: '/guides/'
+      path: '/guides'
+      fullPath: '/guides/'
+      preLoaderRoute: typeof GuidesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/$slug': {
+      id: '/guides/$slug'
+      path: '/guides/$slug'
+      fullPath: '/guides/$slug'
+      preLoaderRoute: typeof GuidesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remote-desktop/': {
+      id: '/remote-desktop/'
+      path: '/remote-desktop'
+      fullPath: '/remote-desktop/'
+      preLoaderRoute: typeof RemoteDesktopIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/remote-desktop/$use': {
+      id: '/remote-desktop/$use'
+      path: '/remote-desktop/$use'
+      fullPath: '/remote-desktop/$use'
+      preLoaderRoute: typeof RemoteDesktopUseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AaravosRoute: AaravosRoute,
+  HowItWorksRoute: HowItWorksRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  WhyDeskRoute: WhyDeskRoute,
+  AnswersSlugRoute: AnswersSlugRoute,
+  DownloadPlatformRoute: DownloadPlatformRoute,
+  GuidesSlugRoute: GuidesSlugRoute,
+  RemoteDesktopUseRoute: RemoteDesktopUseRoute,
+  AnswersIndexRoute: AnswersIndexRoute,
+  GuidesIndexRoute: GuidesIndexRoute,
+  RemoteDesktopIndexRoute: RemoteDesktopIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -38,7 +38,9 @@ function elevenKey() {
     Deno.env.get("ELEVENLABS_KEY") ??
     Deno.env.get("XI_API_KEY") ??
     // Fall back to any secret whose name mentions ElevenLabs (the project's existing secret).
-    Object.entries(Deno.env.toObject()).find(([k, v]) => /ELEVEN/i.test(k) && /KEY|TOKEN|SECRET/i.test(k) && v)?.[1] ??
+    Object.entries(Deno.env.toObject()).find(
+      ([k, v]) => /ELEVEN/i.test(k) && /KEY|TOKEN|SECRET/i.test(k) && v,
+    )?.[1] ??
     ""
   );
 }
@@ -49,7 +51,10 @@ Deno.serve(async (req) => {
     // Stripe Checkout sends the buyer here; bounce them back into the Desk app.
     const ret = new URL(req.url).searchParams.get("return");
     if (ret === "success" || ret === "cancel") {
-      return new Response(null, { status: 302, headers: { Location: `desk://checkout?result=${ret}` } });
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `desk://checkout?result=${ret}` },
+      });
     }
     return json({ error: "method_not_allowed" }, 405);
   }
@@ -151,7 +156,9 @@ async function register(b: Record<string, unknown>) {
 async function resolve(b: Record<string, unknown>) {
   const deskId = String(b.desk_id ?? "").replace(/\D/g, "");
   if (!/^[0-9]{9}$/.test(deskId)) return json({ error: "bad_desk_id" }, 400);
-  const rows = await rest(`desk_hosts?desk_id=eq.${deskId}&select=desk_id,name,addresses,port,updated_at`);
+  const rows = await rest(
+    `desk_hosts?desk_id=eq.${deskId}&select=desk_id,name,addresses,port,updated_at`,
+  );
   if (!Array.isArray(rows) || !rows.length) return json({ error: "not_found" }, 404);
   return json({ host: rows[0] });
 }
@@ -166,24 +173,37 @@ const ASSIST_SCHEMA = {
     additionalProperties: false,
     required: ["reply", "spoken", "steps", "done"],
     properties: {
-      reply: { type: "string", description: "What you found and what you will do next. Plain text, short paragraphs." },
+      reply: {
+        type: "string",
+        description: "What you found and what you will do next. Plain text, short paragraphs.",
+      },
       spoken: { type: "string", description: "One or two friendly sentences to read aloud." },
       steps: {
         type: "array",
-        description: "Shell commands to run on the Mac next, in order. Empty when no command is needed.",
+        description:
+          "Shell commands to run on the Mac next, in order. Empty when no command is needed.",
         items: {
           type: "object",
           additionalProperties: false,
           required: ["command", "purpose", "risk", "needs_admin"],
           properties: {
-            command: { type: "string", description: "A single zsh command line for macOS. Non-interactive." },
+            command: {
+              type: "string",
+              description: "A single zsh command line for macOS. Non-interactive.",
+            },
             purpose: { type: "string", description: "Why this command, in a few words." },
             risk: { type: "string", enum: ["read_only", "low", "medium", "high"] },
-            needs_admin: { type: "boolean", description: "True if it needs administrator rights (do not write sudo)." },
+            needs_admin: {
+              type: "boolean",
+              description: "True if it needs administrator rights (do not write sudo).",
+            },
           },
         },
       },
-      done: { type: "boolean", description: "True when the issue is resolved or nothing more can be done remotely." },
+      done: {
+        type: "boolean",
+        description: "True when the issue is resolved or nothing more can be done remotely.",
+      },
     },
   },
 };
@@ -282,7 +302,9 @@ async function assist(b: Record<string, unknown>) {
   const history = (Array.isArray(b.messages) ? b.messages : [])
     .filter(
       (m): m is ChatMessage =>
-        !!m && typeof m === "object" && ["user", "assistant"].includes((m as ChatMessage).role) &&
+        !!m &&
+        typeof m === "object" &&
+        ["user", "assistant"].includes((m as ChatMessage).role) &&
         typeof (m as ChatMessage).content === "string",
     )
     .slice(-30)
@@ -333,12 +355,15 @@ async function assist(b: Record<string, unknown>) {
     r = await call(model);
   }
   const text = await r.text();
-  if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
+  if (!r.ok)
+    return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
   const content = JSON.parse(text)?.choices?.[0]?.message?.content ?? "";
   const parsed = JSON.parse(content);
   parsed.steps = (parsed.steps ?? []).map((s: Record<string, unknown>) => guardStep(s));
   if (canAutopilot) {
-    parsed.autopilot = String(parsed.autopilot ?? "").trim().slice(0, 400);
+    parsed.autopilot = String(parsed.autopilot ?? "")
+      .trim()
+      .slice(0, 400);
     // One thing at a time: a screen job waits until any commands in the same answer are resolved, so drop it.
     if (parsed.autopilot && parsed.steps.length) parsed.autopilot = "";
   }
@@ -356,8 +381,15 @@ const INTENT_SCHEMA = {
     required: ["kind", "text", "title", "steps", "risky", "question"],
     properties: {
       kind: { type: "string", enum: ["type", "action", "ask", "autopilot"] },
-      text: { type: "string", description: "kind=type: the exact words to type, with punctuation. Otherwise empty." },
-      title: { type: "string", description: "kind=action: what was done, past tense, under 30 characters (\"Opened Claude\", \"New tab\")." },
+      text: {
+        type: "string",
+        description: "kind=type: the exact words to type, with punctuation. Otherwise empty.",
+      },
+      title: {
+        type: "string",
+        description:
+          'kind=action: what was done, past tense, under 30 characters ("Opened Claude", "New tab").',
+      },
       steps: {
         type: "array",
         description: "kind=action: steps in order. Otherwise empty.",
@@ -366,7 +398,10 @@ const INTENT_SCHEMA = {
           additionalProperties: false,
           required: ["type", "value"],
           properties: {
-            type: { type: "string", enum: ["open_app", "quit_app", "open_url", "keys", "type", "wait"] },
+            type: {
+              type: "string",
+              enum: ["open_app", "quit_app", "open_url", "keys", "type", "wait"],
+            },
             value: {
               type: "string",
               description:
@@ -376,8 +411,16 @@ const INTENT_SCHEMA = {
           },
         },
       },
-      risky: { type: "boolean", description: "True for quitting apps, closing windows or tabs, deleting, emptying trash, sending, or anything that can lose work." },
-      question: { type: "string", description: "kind=ask: a short question or note for the user. kind=action and risky: the confirmation question. Else empty." },
+      risky: {
+        type: "boolean",
+        description:
+          "True for quitting apps, closing windows or tabs, deleting, emptying trash, sending, or anything that can lose work.",
+      },
+      question: {
+        type: "string",
+        description:
+          "kind=ask: a short question or note for the user. kind=action and risky: the confirmation question. Else empty.",
+      },
     },
   },
 };
@@ -416,14 +459,21 @@ async function voiceIntent(b: Record<string, unknown>) {
   if (!key) return json({ error: "openai_not_configured" }, 503);
   const device = String(b.device_id ?? "");
   if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
-  const phrase = String(b.text ?? "").trim().slice(0, 600);
+  const phrase = String(b.text ?? "")
+    .trim()
+    .slice(0, 600);
   if (!phrase) return json({ error: "no_text" }, 400);
   if (!(await bump(`voice:${device}`, 1500))) return json({ error: "daily_limit_reached" }, 429);
 
   const list = (v: unknown, n: number) =>
-    (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(0, n).map((x) => x.slice(0, 60));
+    (Array.isArray(v) ? v : [])
+      .filter((x): x is string => typeof x === "string")
+      .slice(0, n)
+      .map((x) => x.slice(0, 60));
   const f = (b.focus && typeof b.focus === "object" ? b.focus : {}) as Record<string, unknown>;
-  const recent = list(b.recent, 6).map((r) => `- ${r}`).join("\n");
+  const recent = list(b.recent, 6)
+    .map((r) => `- ${r}`)
+    .join("\n");
   const context = [
     `Front app: ${String(f.appName ?? "unknown").slice(0, 60)}`,
     `Window: ${String(f.windowTitle ?? "").slice(0, 120) || "none"}`,
@@ -453,11 +503,12 @@ async function voiceIntent(b: Record<string, unknown>) {
     }),
   });
   const text = await r.text();
-  if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
+  if (!r.ok)
+    return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
   const parsed = JSON.parse(JSON.parse(text)?.choices?.[0]?.message?.content ?? "{}");
   // Only safe link schemes, and quitting always asks.
-  parsed.steps = (parsed.steps ?? []).filter((s: { type: string; value: string }) =>
-    s.type !== "open_url" || /^https?:\/\//i.test(s.value)
+  parsed.steps = (parsed.steps ?? []).filter(
+    (s: { type: string; value: string }) => s.type !== "open_url" || /^https?:\/\//i.test(s.value),
   );
   if (parsed.steps.some((s: { type: string }) => s.type === "quit_app")) parsed.risky = true;
   return json({ result: parsed, model: OPENAI_MODEL });
@@ -480,8 +531,16 @@ const AUTOPILOT_SCHEMA = {
           "act: do `action` now. confirm: `action` can't be undone (sending, posting, paying, deleting): ask first. " +
           "done: the job is finished; action type none. stuck: can't go on; action type none.",
       },
-      label: { type: "string", description: "The step `action` does, for the user, under 40 characters: “Typing “Lisbon” in Where to?”." },
-      plan: { type: "array", items: { type: "string" }, description: "The steps still to do after this one, short labels, at most 6." },
+      label: {
+        type: "string",
+        description:
+          "The step `action` does, for the user, under 40 characters: “Typing “Lisbon” in Where to?”.",
+      },
+      plan: {
+        type: "array",
+        items: { type: "string" },
+        description: "The steps still to do after this one, short labels, at most 6.",
+      },
       action: {
         type: "object",
         additionalProperties: false,
@@ -489,9 +548,24 @@ const AUTOPILOT_SCHEMA = {
         properties: {
           type: {
             type: "string",
-            enum: ["click", "double_click", "right_click", "type", "keys", "scroll", "open_app", "open_url", "wait", "none"],
+            enum: [
+              "click",
+              "double_click",
+              "right_click",
+              "type",
+              "keys",
+              "scroll",
+              "open_app",
+              "open_url",
+              "wait",
+              "none",
+            ],
           },
-          x: { type: "integer", description: "click/double_click/right_click/scroll: across the screenshot, 0 (left) to 1000 (right)." },
+          x: {
+            type: "integer",
+            description:
+              "click/double_click/right_click/scroll: across the screenshot, 0 (left) to 1000 (right).",
+          },
           y: { type: "integer", description: "Down the screenshot, 0 (top) to 1000 (bottom)." },
           text: {
             type: "string",
@@ -499,12 +573,27 @@ const AUTOPILOT_SCHEMA = {
               "type: the text. keys: shortcuts separated by spaces, like cmd+l or return or cmd+shift+t. " +
               "open_app: the app's exact name. open_url: a full https URL. Else empty.",
           },
-          amount: { type: "integer", description: "scroll: pixels, positive scrolls down the page. wait: milliseconds up to 3000. Else 0." },
+          amount: {
+            type: "integer",
+            description:
+              "scroll: pixels, positive scrolls down the page. wait: milliseconds up to 3000. Else 0.",
+          },
         },
       },
-      question: { type: "string", description: "confirm: a short question, “Send this email to Dana?”. Else empty." },
-      detail: { type: "string", description: "confirm: what will happen, such as the message being sent, quoted. Else empty." },
-      summary: { type: "string", description: "done: what was done, past tense, under 60 characters. stuck: why, in a sentence. Else empty." },
+      question: {
+        type: "string",
+        description: "confirm: a short question, “Send this email to Dana?”. Else empty.",
+      },
+      detail: {
+        type: "string",
+        description:
+          "confirm: what will happen, such as the message being sent, quoted. Else empty.",
+      },
+      summary: {
+        type: "string",
+        description:
+          "done: what was done, past tense, under 60 characters. stuck: why, in a sentence. Else empty.",
+      },
     },
   },
 };
@@ -531,13 +620,16 @@ async function autopilotStep(b: Record<string, unknown>) {
   if (!key) return json({ error: "openai_not_configured" }, 503);
   const device = String(b.device_id ?? "");
   if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
-  const goal = String(b.goal ?? "").trim().slice(0, 800);
+  const goal = String(b.goal ?? "")
+    .trim()
+    .slice(0, 800);
   if (!goal) return json({ error: "no_goal" }, 400);
   const step = Math.max(0, Math.floor(Number(b.step ?? 0)));
   if (step > 40) return json({ error: "too_many_steps" }, 400);
   const shot = typeof b.screenshot_jpeg === "string" ? b.screenshot_jpeg : "";
   if (!shot || shot.length > 2_500_000) return json({ error: "no_screenshot" }, 400);
-  if (!(await bump(`autopilot:${device}`, 1000))) return json({ error: "daily_limit_reached" }, 429);
+  if (!(await bump(`autopilot:${device}`, 1000)))
+    return json({ error: "daily_limit_reached" }, 429);
   // A job counts as one Emma message on the free plan, charged when it starts.
   if (step === 0) {
     const acct = await authAccount(b);
@@ -550,7 +642,10 @@ async function autopilotStep(b: Record<string, unknown>) {
   }
 
   const list = (v: unknown, n: number, len = 60) =>
-    (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").slice(-n).map((x) => x.slice(0, len));
+    (Array.isArray(v) ? v : [])
+      .filter((x): x is string => typeof x === "string")
+      .slice(-n)
+      .map((x) => x.slice(0, len));
   const f = (b.focus && typeof b.focus === "object" ? b.focus : {}) as Record<string, unknown>;
   const history = list(b.history, 25, 240);
   const context = [
@@ -596,7 +691,8 @@ async function autopilotStep(b: Record<string, unknown>) {
     r = await call(model);
   }
   const text = await r.text();
-  if (!r.ok) return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
+  if (!r.ok)
+    return json({ error: "openai_failed", status: r.status, detail: text.slice(0, 300) }, 502);
   const parsed = JSON.parse(JSON.parse(text)?.choices?.[0]?.message?.content ?? "{}");
   return json({ result: guardAutopilot(parsed), model });
 }
@@ -618,11 +714,21 @@ export function guardAutopilot(p: Record<string, unknown>) {
   const label = String(p.label ?? "").slice(0, 80);
   if (action.type === "open_url" && !/^https?:\/\//i.test(action.text)) {
     status = "stuck";
-    return { ...shape(p, label), status, action: { ...action, type: "none" }, summary: "That link isn't a web address." };
+    return {
+      ...shape(p, label),
+      status,
+      action: { ...action, type: "none" },
+      summary: "That link isn't a web address.",
+    };
   }
-  const final = /\b(send|post|publish|submit|pay|buy|purchase|order|book|delete|remove|erase|empty trash|transfer)\b/i;
+  const final =
+    /\b(send|post|publish|submit|pay|buy|purchase|order|book|delete|remove|erase|empty trash|transfer)\b/i;
   const finalKeys = /\b(cmd\+(q|delete|backspace)|cmd\+shift\+delete)\b/i;
-  if (status === "act" && (final.test(label) && action.type.includes("click") || action.type === "keys" && finalKeys.test(action.text))) {
+  if (
+    status === "act" &&
+    ((final.test(label) && action.type.includes("click")) ||
+      (action.type === "keys" && finalKeys.test(action.text)))
+  ) {
     status = "confirm";
     if (!question) question = `${label.replace(/[.?!]+$/, "")}?`;
   }
@@ -633,7 +739,10 @@ function shape(p: Record<string, unknown>, label: string) {
   return {
     status: String(p.status ?? "stuck"),
     label,
-    plan: (Array.isArray(p.plan) ? p.plan : []).filter((x) => typeof x === "string").slice(0, 6).map((x: string) => x.slice(0, 80)),
+    plan: (Array.isArray(p.plan) ? p.plan : [])
+      .filter((x) => typeof x === "string")
+      .slice(0, 6)
+      .map((x: string) => x.slice(0, 80)),
     question: String(p.question ?? "").slice(0, 160),
     detail: String(p.detail ?? "").slice(0, 400),
     summary: String(p.summary ?? "").slice(0, 200),
@@ -674,7 +783,9 @@ async function speak(b: Record<string, unknown>) {
   const device = String(b.device_id ?? "");
   if (device.length < 8 || device.length > 80) return json({ error: "missing_device_id" }, 400);
   if (!(await bump(device))) return json({ error: "daily_limit_reached" }, 429);
-  const text = String(b.text ?? "").trim().slice(0, 600);
+  const text = String(b.text ?? "")
+    .trim()
+    .slice(0, 600);
   if (!text) return json({ error: "no_text" }, 400);
   const voice = /^[A-Za-z0-9]{10,40}$/.test(String(b.voice_id ?? ""))
     ? String(b.voice_id)
@@ -686,7 +797,12 @@ async function speak(b: Record<string, unknown>) {
       body: JSON.stringify({
         text,
         model_id: "eleven_flash_v2_5",
-        voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true },
+        voice_settings: {
+          stability: 0.45,
+          similarity_boost: 0.8,
+          style: 0.15,
+          use_speaker_boost: true,
+        },
       }),
     });
   let r = await tts(voice);
@@ -696,13 +812,17 @@ async function speak(b: Record<string, unknown>) {
     r = await tts(FALLBACK_VOICE);
     fallback = true;
   }
-  if (!r.ok) return json({ error: "elevenlabs_failed", status: r.status, detail: (await r.text()).slice(0, 200) }, 502);
+  if (!r.ok)
+    return json(
+      { error: "elevenlabs_failed", status: r.status, detail: (await r.text()).slice(0, 200) },
+      502,
+    );
   const buf = new Uint8Array(await r.arrayBuffer());
   let bin = "";
-  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  for (let i = 0; i < buf.length; i += 0x8000)
+    bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return json({ audio_mp3: btoa(bin), voice_fallback: fallback });
 }
-
 
 // ---------- Billing (Stripe) ----------
 // Desk Unlimited: $2.99/month or $9.99/year with a 3-day free trial (card required, billed after),
@@ -711,8 +831,18 @@ async function speak(b: Record<string, unknown>) {
 // subscriptions automatically, no code needed.
 
 const PLANS = {
-  monthly: { lookup: "desk_unlimited_monthly_299", amount: 299, interval: "month", name: "Desk Unlimited (monthly)" },
-  annual: { lookup: "desk_unlimited_annual_999", amount: 999, interval: "year", name: "Desk Unlimited (annual)" },
+  monthly: {
+    lookup: "desk_unlimited_monthly_299",
+    amount: 299,
+    interval: "month",
+    name: "Desk Unlimited (monthly)",
+  },
+  annual: {
+    lookup: "desk_unlimited_annual_999",
+    amount: 999,
+    interval: "year",
+    name: "Desk Unlimited (annual)",
+  },
   day: { lookup: "desk_pass_24h", amount: 99, interval: null, name: "Desk 24-hour pass" },
 } as const;
 type PlanKey = keyof typeof PLANS;
@@ -729,12 +859,17 @@ async function stripe(path: string, form?: Record<string, string>, method?: stri
   if (!key) throw new Error("stripe_not_configured");
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: method ?? (form ? "POST" : "GET"),
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
     body: form ? new URLSearchParams(form).toString() : undefined,
   });
   const data = await r.json();
   if (!r.ok) {
-    const err = new Error(`stripe ${r.status}: ${data?.error?.message ?? "error"}`) as Error & { status?: number };
+    const err = new Error(`stripe ${r.status}: ${data?.error?.message ?? "error"}`) as Error & {
+      status?: number;
+    };
     err.status = r.status;
     throw err;
   }
@@ -747,14 +882,18 @@ async function currentPromo() {
   if (!p) return null;
   const now = Date.now();
   if (now < Date.parse(p.starts_at) || now > Date.parse(p.ends_at)) return null;
-  return { label: p.label as string, percent_off: p.percent_off as number, ends_at: p.ends_at as string };
+  return {
+    label: p.label as string,
+    percent_off: p.percent_off as number,
+    ends_at: p.ends_at as string,
+  };
 }
 
 async function pricing() {
   const promo = await currentPromo();
   const price = (k: PlanKey) => {
     const base = PLANS[k].amount;
-    const sale = promo && k !== "day" ? Math.round(base * (100 - promo.percent_off) / 100) : base;
+    const sale = promo && k !== "day" ? Math.round((base * (100 - promo.percent_off)) / 100) : base;
     return { plan: k, amount_cents: base, sale_cents: sale, interval: PLANS[k].interval };
   };
   return {
@@ -786,7 +925,12 @@ async function promoCoupon(percent: number) {
     await stripe(`coupons/${id}`);
   } catch (e) {
     if ((e as { status?: number }).status !== 404) throw e;
-    await stripe("coupons", { id, percent_off: String(percent), duration: "once", name: `${percent}% off` });
+    await stripe("coupons", {
+      id,
+      percent_off: String(percent),
+      duration: "once",
+      name: `${percent}% off`,
+    });
   }
   return id;
 }
@@ -794,7 +938,10 @@ async function promoCoupon(percent: number) {
 function randomToken() {
   const b = new Uint8Array(32);
   crypto.getRandomValues(b);
-  return btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c] ?? "");
+  return btoa(String.fromCharCode(...b)).replace(
+    /[+/=]/g,
+    (c) => ({ "+": "-", "/": "_", "=": "" })[c] ?? "",
+  );
 }
 
 async function newToken(accountId: string, deviceName: string) {
@@ -815,9 +962,19 @@ async function accountCreate(b: Record<string, unknown>) {
 }
 
 type Account = {
-  id: string; stripe_customer_id: string | null; email: string | null; plan: string | null; sub_status: string | null;
-  sub_period_end: string | null; pass_expires_at: string | null; trial_used: boolean; checked_at: string | null;
-  auto_pass?: boolean; card_brand?: string | null; card_last4?: string | null; card_exp?: string | null;
+  id: string;
+  stripe_customer_id: string | null;
+  email: string | null;
+  plan: string | null;
+  sub_status: string | null;
+  sub_period_end: string | null;
+  pass_expires_at: string | null;
+  trial_used: boolean;
+  checked_at: string | null;
+  auto_pass?: boolean;
+  card_brand?: string | null;
+  card_last4?: string | null;
+  card_exp?: string | null;
 };
 
 async function authAccount(b: Record<string, unknown>): Promise<Account | null> {
@@ -827,7 +984,9 @@ async function authAccount(b: Record<string, unknown>): Promise<Account | null> 
   const t = await rest(`desk_account_tokens?token_hash=eq.${hash}&select=account_id`);
   if (!Array.isArray(t) || !t.length) return null;
   const a = await rest(`desk_accounts?id=eq.${t[0].account_id}&select=*`);
-  rest(`desk_account_tokens?token_hash=eq.${hash}`, "PATCH", { last_used_at: new Date().toISOString() }).catch(() => {});
+  rest(`desk_account_tokens?token_hash=eq.${hash}`, "PATCH", {
+    last_used_at: new Date().toISOString(),
+  }).catch(() => {});
   return Array.isArray(a) && a.length ? a[0] : null;
 }
 
@@ -835,8 +994,10 @@ async function authAccount(b: Record<string, unknown>): Promise<Account | null> 
 async function syncFromStripe(a: Account): Promise<Account> {
   if (!a.stripe_customer_id) return a;
   const subs = await stripe(`subscriptions?customer=${a.stripe_customer_id}&status=all&limit=10`);
-  const live = (subs.data ?? []).find((s: { status: string }) => ["trialing", "active", "past_due"].includes(s.status)) ??
-    (subs.data ?? [])[0];
+  const live =
+    (subs.data ?? []).find((s: { status: string }) =>
+      ["trialing", "active", "past_due"].includes(s.status),
+    ) ?? (subs.data ?? [])[0];
   const patch: Record<string, unknown> = { checked_at: new Date().toISOString() };
   if (live) {
     const item = live.items?.data?.[0];
@@ -851,14 +1012,24 @@ async function syncFromStripe(a: Account): Promise<Account> {
     if (s.mode === "payment" && s.payment_status === "paid" && s.metadata?.desk_plan === "day") {
       await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_credit_pass`, {
         method: "POST",
-        headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+        headers: {
+          apikey: SERVICE,
+          Authorization: `Bearer ${SERVICE}`,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({ p_session: s.id, p_account: a.id }),
       });
     }
     if (!a.email && s.customer_details?.email) patch.email = s.customer_details.email;
   }
   try {
-    Object.assign(patch, await syncCard(a.stripe_customer_id, live?.status && live.status !== "canceled" ? live.id : null));
+    Object.assign(
+      patch,
+      await syncCard(
+        a.stripe_customer_id,
+        live?.status && live.status !== "canceled" ? live.id : null,
+      ),
+    );
   } catch (e) {
     console.error("card sync failed", e);
   }
@@ -874,14 +1045,19 @@ async function syncCard(customer: string, subscription: string | null) {
   const newest = cards.data?.[0];
   if (!newest) return { card_brand: null, card_last4: null, card_exp: null };
   if (newest.id !== current) {
-    await stripe(`customers/${customer}`, { "invoice_settings[default_payment_method]": newest.id });
-    if (subscription) await stripe(`subscriptions/${subscription}`, { default_payment_method: newest.id });
+    await stripe(`customers/${customer}`, {
+      "invoice_settings[default_payment_method]": newest.id,
+    });
+    if (subscription)
+      await stripe(`subscriptions/${subscription}`, { default_payment_method: newest.id });
   }
   const c = newest.card ?? {};
   return {
     card_brand: String(c.brand ?? "card"),
     card_last4: String(c.last4 ?? ""),
-    card_exp: c.exp_month ? `${String(c.exp_month).padStart(2, "0")}/${String(c.exp_year).slice(-2)}` : null,
+    card_exp: c.exp_month
+      ? `${String(c.exp_month).padStart(2, "0")}/${String(c.exp_year).slice(-2)}`
+      : null,
   };
 }
 
@@ -890,14 +1066,23 @@ function entitlementOf(a: Account) {
   if (!billingEnabled()) {
     // Payments not switched on yet: everyone gets full access.
     return {
-      active: true, kind: "free", plan: null, status: null, ends_at: null, pass_expires_at: null,
-      trial_available: false, email: a.email, has_billing: false,
+      active: true,
+      kind: "free",
+      plan: null,
+      status: null,
+      ends_at: null,
+      pass_expires_at: null,
+      trial_available: false,
+      email: a.email,
+      has_billing: false,
     };
   }
-  const subActive = ["trialing", "active", "past_due"].includes(a.sub_status ?? "") &&
+  const subActive =
+    ["trialing", "active", "past_due"].includes(a.sub_status ?? "") &&
     (!a.sub_period_end || Date.parse(a.sub_period_end) > now - 3 * 86400_000);
   const passActive = a.pass_expires_at && Date.parse(a.pass_expires_at) > now;
-  let kind = "none", ends_at: string | null = null;
+  let kind = "none",
+    ends_at: string | null = null;
   if (subActive) {
     kind = a.sub_status === "trialing" ? "trial" : "subscription";
     ends_at = a.sub_period_end;
@@ -924,14 +1109,28 @@ async function entitlement(b: Record<string, unknown>) {
   const fresh = b.fresh === true;
   const stale = !a.checked_at || Date.now() - Date.parse(a.checked_at) > (fresh ? 0 : 5 * 60_000);
   if (stale && billingEnabled()) {
-    try { a = await syncFromStripe(a); } catch (e) { console.error("stripe sync failed", e); }
+    try {
+      a = await syncFromStripe(a);
+    } catch (e) {
+      console.error("stripe sync failed", e);
+    }
   }
-  return json({ entitlement: entitlementOf(a), pricing: await pricing(), usage: await usageOf(a), card: cardOf(a) });
+  return json({
+    entitlement: entitlementOf(a),
+    pricing: await pricing(),
+    usage: await usageOf(a),
+    card: cardOf(a),
+  });
 }
 
 function cardOf(a: Account) {
   return a.card_last4
-    ? { brand: a.card_brand ?? "card", last4: a.card_last4, exp: a.card_exp ?? null, auto_pass: Boolean(a.auto_pass) }
+    ? {
+        brand: a.card_brand ?? "card",
+        last4: a.card_last4,
+        exp: a.card_exp ?? null,
+        auto_pass: Boolean(a.auto_pass),
+      }
     : { brand: null, last4: null, exp: null, auto_pass: Boolean(a.auto_pass) };
 }
 
@@ -940,7 +1139,11 @@ function cardOf(a: Account) {
 async function usageAdd(key: string, n: number): Promise<number> {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_usage_add`, {
     method: "POST",
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    headers: {
+      apikey: SERVICE,
+      Authorization: `Bearer ${SERVICE}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ p_key: key, p_n: n }),
   });
   return r.ok ? Number(await r.json()) : 0;
@@ -949,8 +1152,11 @@ async function usageAdd(key: string, n: number): Promise<number> {
 async function usageOf(a: Account) {
   const today = new Date().toISOString().slice(0, 10);
   const keys = [`free_remote:${a.id}`, `free_ai:${a.id}`];
-  const rows = await rest(`desk_ai_usage?day=eq.${today}&device_id=in.(${keys.map((k) => `"${k}"`).join(",")})&select=device_id,requests`);
-  const used = (k: string) => (Array.isArray(rows) ? rows.find((r) => r.device_id === k)?.requests ?? 0 : 0);
+  const rows = await rest(
+    `desk_ai_usage?day=eq.${today}&device_id=in.(${keys.map((k) => `"${k}"`).join(",")})&select=device_id,requests`,
+  );
+  const used = (k: string) =>
+    Array.isArray(rows) ? (rows.find((r) => r.device_id === k)?.requests ?? 0) : 0;
   const reset = new Date(`${today}T00:00:00Z`);
   reset.setUTCDate(reset.getUTCDate() + 1);
   return {
@@ -989,7 +1195,11 @@ async function chargePass(a: Account): Promise<{ ok: boolean; error?: string }> 
     if (pi.status !== "succeeded") return { ok: false, error: "card_needs_action" };
     await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_credit_pass`, {
       method: "POST",
-      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+      headers: {
+        apikey: SERVICE,
+        Authorization: `Bearer ${SERVICE}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ p_session: pi.id, p_account: a.id }),
     });
     return { ok: true };
@@ -1003,7 +1213,8 @@ async function chargePass(a: Account): Promise<{ ok: boolean; error?: string }> 
 async function usageTick(b: Record<string, unknown>) {
   let a = await authAccount(b);
   if (!a) return json({ error: "unauthorized" }, 401);
-  if (!billingEnabled() || entitlementOf(a).active) return json({ ok: true, usage: await usageOf(a) });
+  if (!billingEnabled() || entitlementOf(a).active)
+    return json({ ok: true, usage: await usageOf(a) });
   const minutes = Math.max(0, Math.min(5, Number(b.minutes ?? 1) || 0));
   const used = await usageAdd(`free_remote:${a.id}`, minutes);
   let bought = false;
@@ -1012,7 +1223,12 @@ async function usageTick(b: Record<string, unknown>) {
     if (bought) a = (await rest(`desk_accounts?id=eq.${a.id}&select=*`))[0] as Account;
   }
   const usage = await usageOf(a);
-  return json({ ok: usage.unlimited || used <= FREE.remoteMinutes, bought_pass: bought, usage, entitlement: entitlementOf(a) });
+  return json({
+    ok: usage.unlimited || used <= FREE.remoteMinutes,
+    bought_pass: bought,
+    usage,
+    entitlement: entitlementOf(a),
+  });
 }
 
 /// One-tap 24-hour pass with the saved card; the app falls back to Checkout when this can't be done.
@@ -1058,7 +1274,9 @@ async function saveSettings(b: Record<string, unknown>) {
 
 async function ensureCustomer(a: Account) {
   if (a.stripe_customer_id) return a.stripe_customer_id;
-  const id = (await stripe("customers", { "metadata[desk_account]": a.id, description: "Desk account" })).id as string;
+  const id = (
+    await stripe("customers", { "metadata[desk_account]": a.id, description: "Desk account" })
+  ).id as string;
   await rest(`desk_accounts?id=eq.${a.id}`, "PATCH", { stripe_customer_id: id });
   return id;
 }
@@ -1134,7 +1352,8 @@ async function linkCodeRedeem(b: Record<string, unknown>) {
   const code = String(b.code ?? "").replace(/\D/g, "");
   if (code.length !== 6) return json({ error: "bad_code" }, 400);
   const device = String(b.device_id ?? "");
-  if (device.length < 8 || !(await bump(`link:${device}`, 20))) return json({ error: "too_many_attempts" }, 429);
+  if (device.length < 8 || !(await bump(`link:${device}`, 20)))
+    return json({ error: "too_many_attempts" }, 429);
   const rows = await rest(`desk_link_codes?code=eq.${code}&select=account_id,expires_at`);
   if (!Array.isArray(rows) || !rows.length || Date.parse(rows[0].expires_at) < Date.now()) {
     return json({ error: "code_not_found" }, 404);
@@ -1149,14 +1368,24 @@ async function linkCodeRedeem(b: Record<string, unknown>) {
 async function releaseUpload(b: Record<string, unknown>) {
   const token = String(b.token ?? "");
   const rows = await rest("desk_release_auth?id=eq.1&select=token_sha256");
-  if (!token || !Array.isArray(rows) || !rows.length || rows[0].token_sha256 !== (await sha256(token))) {
+  if (
+    !token ||
+    !Array.isArray(rows) ||
+    !rows.length ||
+    rows[0].token_sha256 !== (await sha256(token))
+  ) {
     return json({ error: "unauthorized" }, 401);
   }
   const name = String(b.name ?? "");
   if (!/^[A-Za-z0-9._-]{1,80}$/.test(name)) return json({ error: "bad_name" }, 400);
   const r = await fetch(`${SUPABASE_URL}/storage/v1/object/upload/sign/desk-downloads/${name}`, {
     method: "POST",
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "x-upsert": "true", "Content-Type": "application/json" },
+    headers: {
+      apikey: SERVICE,
+      Authorization: `Bearer ${SERVICE}`,
+      "x-upsert": "true",
+      "Content-Type": "application/json",
+    },
     body: "{}",
   });
   const data = await r.json();
@@ -1172,7 +1401,11 @@ async function releaseUpload(b: Record<string, unknown>) {
 async function bump(device: string, limit = DAILY_AI_LIMIT) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/desk_ai_bump`, {
     method: "POST",
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    headers: {
+      apikey: SERVICE,
+      Authorization: `Bearer ${SERVICE}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ p_device: device, p_limit: limit }),
   });
   if (!r.ok) return true; // never block support because the counter is down
@@ -1191,11 +1424,17 @@ async function rest(path: string, method = "GET", body?: unknown, prefer?: strin
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) throw new Error(`rest ${method} ${path.split("?")[0]} ${r.status}: ${(await r.text()).slice(0, 120)}`);
+  if (!r.ok)
+    throw new Error(
+      `rest ${method} ${path.split("?")[0]} ${r.status}: ${(await r.text()).slice(0, 120)}`,
+    );
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
 
 function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
 }

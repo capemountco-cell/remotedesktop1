@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Apple,
   ArrowDownToLine,
@@ -15,10 +15,25 @@ import {
   X,
 } from "lucide-react";
 
-const DOWNLOADS =
-  "https://qxicmbqqyedtggaowvrr.supabase.co/storage/v1/object/public/desk-downloads";
-const IPA_URL = `${DOWNLOADS}/Desk.ipa`;
-const DMG_URL = `${DOWNLOADS}/Desk.dmg`;
+import { SiteFooter } from "@/components/site/SiteChrome";
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD,
+  Dot,
+  Eyebrow,
+  FaqList,
+  H2,
+  Logo,
+  Muted,
+  type Tone,
+} from "@/components/site/ui";
+import { HOME_FAQS } from "@/content/site";
+import { faqSchema, pageHead } from "@/lib/seo";
+
+// These redirect to the files in storage and count each download for /aaravos.
+const IPA_URL = "/download/iphone";
+const DMG_URL = "/download/mac";
 
 // Black Friday: 50% off subscriptions (not the 24-hour pass), applied automatically at checkout.
 const PROMO = {
@@ -35,58 +50,16 @@ const money = (cents: number) =>
     : `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Desk — Your Mac, in your hands" },
-      {
-        name: "description",
-        content:
-          "Desk turns your iPhone into a remote desktop for your Mac, with Autopilot, which does jobs on your Mac while you watch, and Emma, an AI Mac tech that fixes it with you.",
-      },
-      { property: "og:title", content: "Desk — Your Mac, in your hands" },
-      {
-        property: "og:description",
-        content:
-          "Control your Mac from your iPhone. Trackpad, full keyboard, and an AI Mac tech built in.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      title: "Remote Desktop for Mac From iPhone & iPad | Desk",
+      description:
+        "Desk turns your iPhone into a remote desktop for your Mac: trackpad, full Mac keyboard, voice control and an AI Mac tech. Free plan, 2-minute setup.",
+      path: "/",
+      schema: [faqSchema(HOME_FAQS)],
+    }),
   component: Index,
 });
-
-/* ---------- Graphite design primitives ---------- */
-
-const CARD = "rounded-[18px] border border-white/[0.07] bg-g-card";
-const H2 = "text-[34px] font-light leading-[1.08] tracking-[-0.035em] text-g-text sm:text-[46px]";
-const BTN_PRIMARY =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-g-text px-6 text-[15px] font-medium text-g-bg transition hover:bg-white";
-const BTN_SECONDARY =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-g-raised px-6 text-[15px] font-medium text-g-text transition hover:bg-[#2a2a2e]";
-
-type Tone = "yellow" | "green" | "blue" | "pink" | "purple";
-const TONE: Record<Tone, string> = {
-  yellow: "text-g-yellow",
-  green: "text-g-green",
-  blue: "text-g-blue",
-  pink: "text-g-pink",
-  purple: "text-g-purple",
-};
-
-function Dot({ tone, className = "" }: { tone: Tone; className?: string }) {
-  return <span aria-hidden className={`status-dot ${TONE[tone]} ${className}`} />;
-}
-
-function Eyebrow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <p className={`font-mono text-[12px] uppercase tracking-[0.12em] text-g-ter ${className}`}>
-      {children}
-    </p>
-  );
-}
-
-function Muted({ children }: { children: ReactNode }) {
-  return <span className="text-g-ter">{children}</span>;
-}
 
 function Index() {
   return (
@@ -104,13 +77,9 @@ function Index() {
         <Download />
         <Faq />
       </main>
-      <Footer />
+      <SiteFooter />
     </div>
   );
-}
-
-function Logo({ className = "h-8 w-8" }: { className?: string }) {
-  return <img src="/desk-icon.png" alt="" className={`${className} rounded-[22%]`} />;
 }
 
 function GetButton({ className = "" }: { className?: string }) {
@@ -273,9 +242,7 @@ function Tour() {
     <section id="tour" className="py-20">
       <div className="mx-auto max-w-6xl px-5">
         <Eyebrow>Real screens</Eyebrow>
-        <h2 className={`mt-4 ${H2}`}>
-          See it on your iPhone.
-        </h2>
+        <h2 className={`mt-4 ${H2}`}>See it on your iPhone.</h2>
         <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-g-sub">
           Every picture on this page is Desk running on an iPhone, connected to a real Mac.
         </p>
@@ -317,7 +284,9 @@ function Hero() {
           <Dot tone="purple" /> Now with Emma, your AI Mac tech
         </span>
         <h1 className="mt-6 text-[48px] font-light leading-[1.02] tracking-[-0.045em] sm:text-[68px]">
-          Your Mac,
+          Remote desktop
+          <br />
+          for your Mac,
           <br />
           <Muted>in your hands.</Muted>
         </h1>
@@ -489,9 +458,10 @@ function Autopilot() {
             Say the job. <Muted>Your Mac does it while you watch.</Muted>
           </h2>
           <p className="mt-5 text-[16px] leading-relaxed text-g-sub">
-            Autopilot looks at your Mac&rsquo;s screen and does the job one step at a time: it clicks, types and
-            scrolls in your apps. A purple edge and a status bar on the Mac show it&rsquo;s working, and the step
-            list on your iPhone shows exactly what it&rsquo;s doing.
+            Autopilot looks at your Mac&rsquo;s screen and does the job one step at a time: it
+            clicks, types and scrolls in your apps. A purple edge and a status bar on the Mac show
+            it&rsquo;s working, and the step list on your iPhone shows exactly what it&rsquo;s
+            doing.
           </p>
           <ul className="mt-7 space-y-3.5 text-[15px] text-g-text/85">
             {points.map(([t, tone]) => (
@@ -507,14 +477,20 @@ function Autopilot() {
             aria-hidden
             className="absolute -inset-8 -z-0 rounded-full bg-[radial-gradient(closest-side,rgba(167,139,250,0.10),transparent)]"
           />
-          <div className={`relative ${CARD} p-5 sm:p-6`} role="img" aria-label="Autopilot on iPhone: finding flights to Lisbon in March, step 3 of 4, then asking before booking">
+          <div
+            className={`relative ${CARD} p-5 sm:p-6`}
+            role="img"
+            aria-label="Autopilot on iPhone: finding flights to Lisbon in March, step 3 of 4, then asking before booking"
+          >
             <div className="flex items-center justify-between font-mono text-[12px]">
               <span className="flex items-center gap-2 text-g-sub">
                 <Dot tone="purple" /> Autopilot · step 3 of 4
               </span>
               <span className="text-g-ter">0:24</span>
             </div>
-            <p className="mt-4 text-[21px] font-medium tracking-tight">Find flights to Lisbon in March</p>
+            <p className="mt-4 text-[21px] font-medium tracking-tight">
+              Find flights to Lisbon in March
+            </p>
             <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-g-raised">
               <div className="h-full w-1/2 rounded-full bg-g-purple" />
             </div>
@@ -532,7 +508,9 @@ function Autopilot() {
                     }
                   >
                     {state === "done" && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                    {state === "now" && <span className="h-[7px] w-[7px] rounded-full bg-g-purple" />}
+                    {state === "now" && (
+                      <span className="h-[7px] w-[7px] rounded-full bg-g-purple" />
+                    )}
                   </span>
                   <span className={state === "now" ? "text-g-text" : "text-g-sub"}>{label}</span>
                 </li>
@@ -544,8 +522,12 @@ function Autopilot() {
               </p>
               <p className="mt-1 text-[13.5px] text-g-sub">Nothing happens without a yes.</p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-[14px] font-semibold">
-                <span className="flex h-10 items-center justify-center rounded-full bg-g-text text-g-bg">Yes, do it</span>
-                <span className="flex h-10 items-center justify-center rounded-full border border-white/10 bg-g-card">Don&rsquo;t</span>
+                <span className="flex h-10 items-center justify-center rounded-full bg-g-text text-g-bg">
+                  Yes, do it
+                </span>
+                <span className="flex h-10 items-center justify-center rounded-full border border-white/10 bg-g-card">
+                  Don&rsquo;t
+                </span>
               </div>
             </div>
           </div>
@@ -735,8 +717,9 @@ function Pricing() {
             Simple pricing. <Muted>Free for 3 days.</Muted>
           </h2>
           <p className="mt-4 text-[16px] leading-relaxed text-g-sub">
-            Try everything free for 3 days. You add a card to start, nothing is charged until the trial ends, and you can cancel before then. One plan covers every
-            iPhone, iPad and Mac you own.
+            Try everything free for 3 days. You add a card to start, nothing is charged until the
+            trial ends, and you can cancel before then. One plan covers every iPhone, iPad and Mac
+            you own.
           </p>
         </div>
         <div className="mt-7 inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-g-raised px-4 py-2 font-mono text-[12.5px] text-g-text">
@@ -808,84 +791,26 @@ function Pricing() {
 }
 
 function Faq() {
-  const faqs = [
-    [
-      "Do I need to be on the same Wi-Fi?",
-      "No. On the same Wi-Fi, Desk finds your Mac automatically. Anywhere else, install Tailscale on both devices and sign in to the same account; Desk uses your Mac's Tailscale address.",
-    ],
-    [
-      "Is my screen sent through a server?",
-      "No. The picture and your input go directly between your iPhone and your Mac, encrypted end to end with keys created when you pair. The Desk server only helps you look up a Mac by its Desk ID and runs Emma.",
-    ],
-    [
-      "What can Emma do on my Mac?",
-      "It runs read-only diagnostics on its own and asks before anything that changes your Mac. Commands that could erase data, disable security or read passwords are blocked on the Mac itself. You can turn commands off in Desk for Mac at any time.",
-    ],
-    [
-      "What is Autopilot, and is it safe?",
-      "Say a job with a few steps, like \u201cfind flights to Lisbon in March\u201d, and Autopilot does it on your Mac while you watch, one click at a time. It always asks before sending, posting, paying or deleting, and never types passwords. Say \u201cstop\u201d, touch the screen, or press Esc twice on the Mac to take over at once.",
-    ],
-    [
-      "Can I close my MacBook's lid?",
-      "Yes, while it's plugged into power. Turn on the iPhone-sized display in Desk so macOS keeps a desktop to show.",
-    ],
-    [
-      "How many devices can I use?",
-      "As many as you like. One plan covers all your iPhones, iPads and Macs. In the app, open Your plan, tap Add another device, and type the code on the other device.",
-    ],
-    [
-      "Do I need a card for the free trial?",
-      "Yes. The 3-day trial starts with a card, and nothing is charged until it ends. Cancel any time before then and you won't pay.",
-    ],
-    [
-      "How does the iPhone app get installed?",
-      "Desk for iPhone isn't on the App Store yet, so Desk for Mac installs it for you, signed with your own Apple ID. With a free Apple ID that signing lasts 7 days; Desk for Mac renews it and installs new versions on its own whenever your iPhone is plugged in or on the same Wi-Fi.",
-    ],
-  ];
   return (
     <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
       <Eyebrow>FAQ</Eyebrow>
       <h2 className={`mt-4 ${H2}`}>
         Questions. <Muted>Answered.</Muted>
       </h2>
-      <div className={`${CARD} mt-10 divide-y divide-white/[0.07] px-6`}>
-        {faqs.map(([q, a]) => (
-          <details key={q} className="group py-4">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-[16px] font-medium text-g-text [&::-webkit-details-marker]:hidden">
-              {q}
-              <span
-                aria-hidden
-                className="ml-4 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-g-raised font-mono text-[14px] text-g-sub transition group-open:rotate-45"
-              >
-                +
-              </span>
-            </summary>
-            <p className="mt-2 pb-1 text-[14.5px] leading-relaxed text-g-sub">{a}</p>
-          </details>
-        ))}
+      <div className="mt-10">
+        <FaqList faqs={HOME_FAQS} />
       </div>
+      <p className="mt-6 text-[14.5px] text-g-sub">
+        More in{" "}
+        <a href="/answers" className="text-g-text underline decoration-white/30 underline-offset-4">
+          Desk questions, answered
+        </a>{" "}
+        and the{" "}
+        <a href="/guides" className="text-g-text underline decoration-white/30 underline-offset-4">
+          remote desktop guides
+        </a>
+        .
+      </p>
     </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="border-t border-white/[0.06]">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-10 font-mono text-[12px] text-g-ter sm:flex-row">
-        <div className="flex items-center gap-2.5">
-          <Logo className="h-6 w-6" />
-          <span className="font-sans text-[14px] font-medium text-g-text">Desk</span>
-          <span>· Your Mac, in your hands.</span>
-        </div>
-        <div className="flex gap-6">
-          <a href="#download" className="flex min-h-11 items-center hover:text-g-text">
-            Download
-          </a>
-          <a href="#faq" className="flex min-h-11 items-center hover:text-g-text">
-            FAQ
-          </a>
-        </div>
-      </div>
-    </footer>
   );
 }

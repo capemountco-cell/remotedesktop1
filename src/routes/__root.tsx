@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { jsonLd, organizationSchema, softwareSchema, websiteSchema } from "../lib/seo";
 
 function NotFoundComponent() {
   return (
@@ -83,20 +84,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "color-scheme", content: "dark" },
       { name: "theme-color", content: "#0E0E0F" },
-      { title: "Desk — Your Mac, in your hands" },
+      { title: "Remote Desktop for Mac From iPhone | Desk" },
       {
         name: "description",
-        content: "Control your Mac from your iPhone, with an AI IT partner built in.",
+        content:
+          "Desk turns your iPhone into a remote desktop for your Mac, with an AI Mac tech built in.",
       },
       { name: "author", content: "Desk" },
-      { property: "og:title", content: "Desk — Your Mac, in your hands" },
-      {
-        property: "og:description",
-        content: "Control your Mac from your iPhone, with an AI IT partner built in.",
-      },
-      { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    // Site-wide structured data: who we are, the site, and the app with its real prices.
+    scripts: [jsonLd(organizationSchema()), jsonLd(websiteSchema()), jsonLd(softwareSchema())],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -110,6 +108,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "icon", href: "/desk-icon.png", type: "image/png" },
       { rel: "apple-touch-icon", href: "/desk-icon.png" },
+      { rel: "alternate", type: "text/plain", href: "/llms.txt", title: "Desk for AI assistants" },
     ],
   }),
   shellComponent: RootShell,
