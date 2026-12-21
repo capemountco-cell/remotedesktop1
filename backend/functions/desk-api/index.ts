@@ -28,8 +28,10 @@ const DAILY_AI_LIMIT = 150;
 // Autopilot looks at the screen and clicks, so it needs the stronger vision model.
 const AUTOPILOT_MODEL = Deno.env.get("DESK_AUTOPILOT_MODEL") ?? ASSIST_MODEL;
 
+// Desk's own OpenAI key, kept apart from any other app's key in this Supabase project.
+// Only DESK_OPENAI_API_KEY is read: the generic OPENAI_API_KEY is not used by Desk.
 function openaiKey() {
-  return Deno.env.get("OPENAI_API_KEY") ?? Deno.env.get("OPENAI_KEY") ?? "";
+  return Deno.env.get("DESK_OPENAI_API_KEY") ?? "";
 }
 function elevenKey() {
   return (
