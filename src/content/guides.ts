@@ -413,6 +413,144 @@ export const GUIDES: Guide[] = [
     ],
     published: "2026-12-25",
   },
+  {
+    slug: "what-is-remote-desktop",
+    title: "What Is Remote Desktop? How It Works, Simply | Desk",
+    description:
+      "Remote desktop lets you see and control a computer from another device. How it works, what you need, whether it's safe, and how to use it from an iPhone.",
+    h1: "What is remote desktop?",
+    keyword: "what is remote desktop",
+    summary:
+      "Remote desktop is software that shows a computer's screen on another device and sends your clicks and typing back, so you can use that computer as if you were sitting in front of it.",
+    sections: [
+      {
+        h2: "Remote desktop in one sentence",
+        paras: [
+          "A remote desktop app streams the picture of a computer's screen to another device, like your phone, and sends your taps, clicks and keystrokes back to the computer. The computer does all the work; the device in your hand is a window and a set of controls.",
+        ],
+      },
+      {
+        h2: "How remote desktop works",
+        steps: [
+          "A small app on the computer (the host) captures its screen many times a second.",
+          "The picture is compressed and sent over the network to your device (the client).",
+          "Your touches, clicks and typing travel the other way and the host acts on them, as if a mouse and keyboard were plugged in.",
+          "A secure pairing step makes sure only your devices can connect.",
+        ],
+      },
+      {
+        h2: "What people use remote desktop for",
+        list: [
+          "Getting a file or finishing a task on a home or office computer while away",
+          "Running a computer without a monitor, like a Mac mini on a shelf",
+          "Helping a family member fix a problem on their computer",
+          "Controlling a computer connected to a TV from the couch",
+          "Checking on long jobs: downloads, renders, backups",
+        ],
+      },
+      {
+        h2: "What you need",
+        list: [
+          "A remote desktop app on the computer you want to control, with permission to see the screen and control input",
+          "The matching app on your phone, tablet or other computer",
+          "A network path between them: the same Wi-Fi at home, or a private network like Tailscale when you're away",
+        ],
+      },
+      {
+        h2: "Is remote desktop safe?",
+        paras: [
+          "It is when the connection is encrypted and only devices you pair can connect. Avoid exposing a computer's remote access port directly to the internet, use a private network for access from outside, and remove devices you no longer use. Our Mac remote desktop security checklist covers each step.",
+        ],
+      },
+      {
+        h2: "Remote desktop from an iPhone",
+        paras: [
+          "Phones make great remote desktop devices because they're always with you, but they need different controls than a computer: there's no mouse, no \u2318 key and the screen is small. Desk is a remote desktop app built for exactly this case. It shows your Mac's screen on your iPhone with a trackpad and a full Mac keyboard below, adds an iPhone-sized display to the Mac, and lets you control it by voice.",
+        ],
+      },
+    ],
+    published: "2026-12-26",
+  },
+  {
+    slug: "choose-a-remote-desktop-app-for-mac",
+    title: "How to Choose a Remote Desktop App for Mac | Desk",
+    description:
+      "What to look for in a Mac remote desktop app for iPhone: phone-friendly controls, a fitting display, access from anywhere, security and price.",
+    h1: "How to choose a remote desktop app for your Mac",
+    keyword: "best remote desktop app for mac",
+    summary:
+      "If you'll control your Mac from a phone, choose an app built for a phone: a thumb-friendly pointer, real Mac keys, a display that fits the iPhone, simple access from anywhere, end-to-end encryption and a fair free plan.",
+    sections: [
+      {
+        h2: "Start with the device in your hand",
+        paras: [
+          "Apps built for computer-to-computer control work well with a mouse and a big screen. On an iPhone you need a different set of controls, so decide first where you'll use it most. If the answer is your phone, judge every app by how it feels with one thumb.",
+        ],
+      },
+      {
+        h2: "Checklist",
+        list: [
+          "Pointer control: a trackpad you can use with a thumb, plus tapping the screen to click exactly where you touch",
+          "Keyboard: \u2318, \u2325, \u2303, Esc, arrows and common shortcuts without hunting",
+          "Display: a layout made for the phone, not a 27-inch desktop shrunk down",
+          "Access from anywhere without port forwarding",
+          "Security: end-to-end encryption and pairing that needs a code shown on the Mac",
+          "Power control: keep the Mac awake, and sleep, lock and wake it remotely",
+          "Price: a free plan good enough to try properly, and a clear paid plan",
+        ],
+      },
+      {
+        h2: "Built in: macOS Screen Sharing",
+        paras: [
+          "macOS includes Screen Sharing for controlling one Mac from another. It's a good choice between two Macs on the same network. From an iPhone it needs a separate VNC app and doesn't give you a phone-sized display or Mac-specific keys.",
+        ],
+      },
+      {
+        h2: "Where Desk fits",
+        paras: [
+          "Desk is made for controlling a Mac from an iPhone or iPad: a trackpad and Mac keyboard below the screen, an iPhone-sized virtual display, voice control, sleep, lock and wake, and Emma, an AI Mac tech. It's free for 30 minutes a day, and Desk Unlimited is $4.99 a month or $29.99 a year.",
+        ],
+      },
+    ],
+    published: "2026-12-27",
+  },
+  {
+    slug: "remote-desktop-not-connecting-to-mac",
+    title: "Remote Desktop Not Connecting to Your Mac? Fixes | Desk",
+    description:
+      "Can't connect to your Mac from your iPhone? Check these in order: the Mac is awake, Desk is open, the network, Tailscale and permissions.",
+    h1: "Remote desktop not connecting to your Mac? Try these fixes",
+    keyword: "remote desktop not connecting mac",
+    summary:
+      "Most failed connections come down to five things: the Mac is asleep, Desk for Mac isn't running, the devices aren't on the same network or Tailscale, a permission was turned off, or the iPhone app needs updating.",
+    sections: [
+      {
+        h2: "Check these in order",
+        steps: [
+          "Is the Mac awake? Leave Keep awake on in Desk for Mac. If the Mac is asleep, tap Wake Mac in Desk; it works when the Mac allows wake for network access.",
+          "Is Desk for Mac running? Look for its icon in the Mac's menu bar, and open Desk if it's missing.",
+          "Are both devices on the same Wi-Fi? Away from home, are both signed in to the same Tailscale account with Tailscale turned on?",
+          "Does Desk for Mac still have Screen Recording and Accessibility? Check System Settings \u203a Privacy & Security.",
+          "Plug the iPhone into the Mac once so Desk for Mac can renew and update the iPhone app.",
+        ],
+      },
+      {
+        h2: "Connected but the picture is slow",
+        list: [
+          "Lower the picture quality in session settings, especially on mobile data",
+          "Move closer to the router, or use the 5 GHz Wi-Fi band",
+          "Turn on the iPhone-sized display so the Mac sends a smaller picture",
+        ],
+      },
+      {
+        h2: "Still stuck?",
+        paras: [
+          "Quit Desk for Mac and open it again, then try again. If the Mac's network itself is the problem, fix that first: a Mac that keeps dropping Wi-Fi will drop your remote session too.",
+        ],
+      },
+    ],
+    published: "2026-12-28",
+  },
 ];
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);

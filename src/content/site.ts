@@ -56,7 +56,7 @@ export type SitePage = {
   priority: number;
 };
 
-const SITE_UPDATED = "2026-12-19";
+const SITE_UPDATED = "2026-12-26";
 
 export const STATIC_PAGES: SitePage[] = [
   {
@@ -82,10 +82,11 @@ export const STATIC_PAGES: SitePage[] = [
   },
   {
     path: "/remote-desktop",
-    title: "Remote desktop for Mac: use cases",
-    summary: "Every way people use Desk, one page per use case.",
+    title: "Remote desktop for Mac on your iPhone and iPad",
+    summary:
+      "What remote desktop is, how it works, why an iPhone makes a good remote desktop device, every use case, and a comparison with macOS Screen Sharing.",
     lastmod: SITE_UPDATED,
-    priority: 0.8,
+    priority: 0.9,
   },
   {
     path: "/answers",

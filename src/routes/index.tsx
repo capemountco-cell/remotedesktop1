@@ -75,6 +75,7 @@ function Index() {
         <Emma />
         <Pricing />
         <Download />
+        <RemoteDesktop />
         <Faq />
       </main>
       <SiteFooter />
@@ -786,6 +787,55 @@ function Pricing() {
           time in the app under Your plan.
         </p>
       </div>
+    </section>
+  );
+}
+
+/** Crawlable text and links for the head term "remote desktop": the home page's link into the hub and use cases. */
+function RemoteDesktop() {
+  const links: [string, string][] = [
+    ["Use your iPhone as a remote desktop", "/remote-desktop/iphone-as-remote-desktop"],
+    ["Remote desktop from iPhone to Mac", "/remote-desktop/iphone-to-mac"],
+    ["Remote desktop from iPad to Mac", "/remote-desktop/ipad-to-mac"],
+    ["Remote desktop to your Mac from anywhere", "/remote-desktop/from-anywhere"],
+    ["Free remote desktop for Mac", "/remote-desktop/free-remote-desktop-for-mac"],
+    ["What is remote desktop?", "/guides/what-is-remote-desktop"],
+  ];
+  return (
+    <section id="remote-desktop" className="mx-auto max-w-6xl px-5 py-20">
+      <Eyebrow>Remote desktop</Eyebrow>
+      <h2 className={`mt-4 max-w-3xl ${H2}`}>
+        What is remote desktop? <Muted>Your Mac, on your iPhone.</Muted>
+      </h2>
+      <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-g-sub">
+        Remote desktop lets you see and control a computer from another device. Desk is a remote
+        desktop app that makes your iPhone or iPad that device for your Mac: the Mac does the work,
+        and your phone shows its screen and sends back your clicks, typing and voice commands,
+        straight between your devices and encrypted end to end.
+      </p>
+      <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {links.map(([label, href]) => (
+          <li key={href}>
+            <a
+              href={href}
+              className={`${CARD} flex min-h-11 items-center justify-between gap-3 p-5 text-[15px] text-g-text transition hover:border-white/[0.16]`}
+            >
+              {label}
+              <span aria-hidden="true" className="text-g-ter">
+                →
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 text-[14.5px] text-g-sub">
+        <a
+          href="/remote-desktop"
+          className="text-g-text underline decoration-white/30 underline-offset-4"
+        >
+          Remote desktop for Mac: every use case
+        </a>
+      </p>
     </section>
   );
 }

@@ -55,6 +55,115 @@ export const USE_CASES: UseCase[] = [
     updated: "2026-12-19",
   },
   {
+    slug: "iphone-as-remote-desktop",
+    label: "iPhone as a remote desktop",
+    title: "Use Your iPhone as a Remote Desktop for Mac | Desk",
+    description:
+      "Turn the iPhone in your pocket into a remote desktop: see your Mac's screen, click with a trackpad and type on a real Mac keyboard. Free plan.",
+    h1: "Use your iPhone as a remote desktop for your Mac",
+    intro:
+      "Your iPhone is already the computer you always have with you. Desk makes it a remote desktop device for your Mac: the Mac's screen on top, a thumb-sized trackpad and a row of Mac keys below, and a full Mac keyboard one tap away. Check on a download, answer a message in a Mac app, or grab a file from the Mac at home, all from your phone, with no laptop to carry.",
+    tips: [
+      "Hold the phone upright for one-thumb control with the trackpad, or rotate it to fill the screen with your Mac.",
+      "Pinch the Mac's screen to zoom in on small text, and tap the screen itself to click exactly where you touched.",
+      "Use Smart voice mode to say things like \u201copen Safari\u201d or \u201cnew tab\u201d instead of reaching for menus.",
+    ],
+    settings: [
+      { label: "Display", value: "iPhone-sized virtual display" },
+      { label: "Input", value: "Trackpad + shortcut row, keyboard on demand" },
+      { label: "Away from home", value: "Tailscale on both devices" },
+    ],
+    faqs: [
+      {
+        q: "Can I use my iPhone as a remote desktop?",
+        a: "Yes. Install Desk for Mac, let it put Desk on your iPhone, and pair them with one QR code. Your iPhone then shows the Mac's screen and controls it with a trackpad, a Mac keyboard and your voice.",
+      },
+      {
+        q: "Is the iPhone screen big enough for a remote desktop?",
+        a: "Desk can add an iPhone-sized virtual display to your Mac, so windows are laid out for your phone instead of shrunk from a big monitor. You can also pinch to zoom and rotate to landscape.",
+      },
+      {
+        q: "Does it work with an iPad too?",
+        a: "Yes. The same Desk app runs on iPhone and iPad, and one plan covers all your devices.",
+      },
+      {
+        q: "Can I use my iPhone as a remote desktop for a Windows PC?",
+        a: "Not with Desk. Desk connects iPhones and iPads to Macs running macOS 14 Sonoma or later.",
+      },
+    ],
+    updated: "2026-12-26",
+  },
+  {
+    slug: "remote-desktop-app-for-mac",
+    label: "Remote desktop app for Mac",
+    title: "Remote Desktop App for Mac, Made for iPhone | Desk",
+    description:
+      "Desk is a remote desktop app for Mac built for your phone: a trackpad, a full Mac keyboard, voice control, sleep and wake, and an AI Mac tech.",
+    h1: "A remote desktop app for your Mac, made for your phone",
+    intro:
+      "Most remote desktop apps were designed for one computer controlling another, then squeezed onto a phone. Desk starts from the iPhone: it gives you the controls a Mac needs and a phone lacks, including a pointer you drive with your thumb, keys like \u2318, \u2325 and Esc, and a display sized for the phone. Desk for Mac runs in the menu bar, keeps the Mac awake for you, and sends the picture straight to your iPhone, encrypted end to end.",
+    tips: [
+      "Leave Desk for Mac running in the menu bar so your iPhone can connect any time.",
+      "Leave Keep awake on in Desk for Mac so the Mac is ready when you are, even with a MacBook lid closed on power.",
+      "Sleep, lock and wake the Mac from your iPhone, without touching it.",
+    ],
+    settings: [
+      { label: "Mac", value: "macOS 14 Sonoma or later, Apple silicon or Intel" },
+      { label: "iPhone or iPad", value: "iOS or iPadOS 17 or later" },
+      { label: "Permissions", value: "Screen Recording and Accessibility" },
+    ],
+    faqs: [
+      {
+        q: "What is the best remote desktop app for Mac on iPhone?",
+        a: "Pick one built for a phone: a thumb-friendly pointer, a real Mac keyboard, a display that fits the iPhone and easy access from anywhere. Desk was built around exactly that, and it adds voice control and an AI Mac tech.",
+      },
+      {
+        q: "Is Desk a VNC app?",
+        a: "No. Desk uses its own encrypted connection between your iPhone and your Mac, with its own Mac app, so you don't need to turn on Screen Sharing or set up a VNC password.",
+      },
+      {
+        q: "Does Desk work on Apple silicon and Intel Macs?",
+        a: "Yes. Desk for Mac runs on both, on macOS 14 Sonoma or later.",
+      },
+    ],
+    updated: "2026-12-26",
+  },
+  {
+    slug: "free-remote-desktop-for-mac",
+    label: "Free remote desktop",
+    title: "Free Remote Desktop for Mac From iPhone | Desk",
+    description:
+      "Use Desk free: 30 minutes of remote control and 10 Emma messages every day, on as many iPhones, iPads and Macs as you like. No card needed.",
+    h1: "Free remote desktop for your Mac, from your iPhone",
+    intro:
+      "Desk's free plan is a real remote desktop, not a demo: every day you get 30 minutes of remote control and 10 messages with Emma, Desk's AI Mac tech, with the same trackpad, keyboard, voice control and picture quality as the paid plan. Most quick jobs, like finding a file, checking on a render or restarting an app, take a couple of minutes. If you need more, Desk Unlimited removes the limits, or a $0.99 pass unlocks a single day.",
+    tips: [
+      "End the session when you're done; free minutes only count while you're connected.",
+      "Use voice commands and the shortcut row to get quick jobs done in fewer minutes.",
+      "Need a long session one day? A 24-hour pass is $0.99, with no subscription.",
+    ],
+    settings: [
+      { label: "Free every day", value: "30 minutes of remote control + 10 Emma messages" },
+      { label: "Resets", value: "Every day at midnight UTC" },
+      { label: "Devices", value: "Unlimited iPhones, iPads and Macs" },
+    ],
+    faqs: [
+      {
+        q: "Is there a free remote desktop app for Mac?",
+        a: "Yes. Desk is free to use for 30 minutes of remote control and 10 Emma messages a day, with no card needed. Desk Unlimited is $4.99 a month or $29.99 a year after a 3-day free trial.",
+      },
+      {
+        q: "What happens when my free minutes run out?",
+        a: "The session ends and your minutes reset the next day. You can buy a $0.99 24-hour pass or start Desk Unlimited to keep going.",
+      },
+      {
+        q: "Does the free plan have ads or lower quality?",
+        a: "No. The free plan has no ads and uses the same picture quality and controls as Desk Unlimited.",
+      },
+    ],
+    updated: "2026-12-26",
+  },
+  {
     slug: "ipad-to-mac",
     label: "iPad to Mac",
     title: "Remote Desktop from iPad to Mac | Desk",
